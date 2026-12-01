@@ -211,7 +211,7 @@ export function summarizeHoldings(
   };
 }
 
-function groupHoldings(rows: Holding[]): HoldingGroup[] {
+export function groupHoldings(rows: Holding[]): HoldingGroup[] {
   const groups = new Map<string, HoldingGroup>();
   for (const row of rows) {
     const key = `${row.security_type}|${row.symbol ?? row.description}`;
@@ -233,7 +233,7 @@ function groupHoldings(rows: Holding[]): HoldingGroup[] {
     }
     if (row.shares !== null) g.totalShares = (g.totalShares ?? 0) + row.shares;
     if (row.market_value_cents !== null) g.totalMarketValueCents += row.market_value_cents;
-    if (row.cost_basis_cents !== null) {
+    if (row.cost_basis_cents) { // a zero cost basis is unknown, as in summarizeHoldings
       g.totalCostBasisCents = (g.totalCostBasisCents ?? 0) + row.cost_basis_cents;
       g.costBasisTrackedMarketValueCents += row.market_value_cents ?? 0;
     }

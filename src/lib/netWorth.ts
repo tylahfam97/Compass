@@ -271,7 +271,7 @@ export async function getTopRoiHoldings(
 
   const groups = new Map<string, { securityType: SecurityType; description: string; symbol: string | null; costBasis: number; marketValue: number }>();
   for (const r of rows) {
-    if (r.cost_basis_cents === null) continue;
+    if (!r.cost_basis_cents) continue; // null or 0: unknown, as in holdingRoiPct
     const key = `${r.security_type}|${r.symbol ?? r.description}`;
     const g = groups.get(key) ?? { securityType: r.security_type, description: r.description, symbol: r.symbol, costBasis: 0, marketValue: 0 };
     g.costBasis += r.cost_basis_cents;

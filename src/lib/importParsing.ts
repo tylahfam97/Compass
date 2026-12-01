@@ -13,17 +13,20 @@ function isRealCalendarDate(y: number, m: number, d: number): boolean {
  *  row the same way they already skip other invalid data. Handles the formats real bank exports
  *  use: MM/DD/YYYY and MM-DD-YYYY (2- or 4-digit years), ISO, compact YYYYMMDD, month names
  *  ("Jan 5, 2026", "05-Jan-2026"), and any of these with a trailing time ("09/05/2026 14:32").
- *  Unambiguous DD/MM/YYYY (day > 12) is recognized too. Unrecognized formats fall back to JS's
- *  native Date parser; anything that still doesn't parse (e.g. "Pending", "N/A") returns "". */
+ *  Unambiguous DD/MM/YYYY (day > 12) is recognized too, and dotted dates ("25.12.2026") are read
+ *  day-first. An ISO timestamp keeps the date as written, whatever its zone or offset.
+ *  Unrecognized formats fall back to JS's native Date parser; anything that still doesn't parse
+ *  (e.g. "Pending", "N/A") returns "". */
 export function parseDate(s: string): string {
   // Strip a trailing time-of-day ("14:32", "14:32:15", "2:32 PM") - several banks export
   // datetimes; the extra token otherwise pushes the whole cell to the native-Date fallback.
   const cleaned = s.trim().replace(/[T ]\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?$/i, "").trim();
 
-  const slash = cleaned.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$/);
+  const slash = cleaned.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$/) ?? cleaned.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/);
   if (slash) {
-    let month = parseInt(slash[1], 10);
-    let day = parseInt(slash[2], 10);
+    const dayFirst = cleaned.includes(".");
+    let month = parseInt(slash[dayFirst ? 2 : 1], 10);
+    let day = parseInt(slash[dayFirst ? 1 : 2], 10);
     let year = parseInt(slash[3], 10);
     if (slash[3].length === 2) year += year < 70 ? 2000 : 1900;
     // "25/12/2026" can only be DD/MM - swap. Ambiguous cells (both parts <= 12) stay MM/DD.
@@ -31,12 +34,14 @@ export function parseDate(s: string): string {
     if (!isRealCalendarDate(year, month, day)) return "";
     return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   }
-  const iso = cleaned.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  // The date part of an ISO timestamp is the date the bank wrote; converting a "Z" or offset
+  // time to local time would move it a day in some time zones.
+  const iso = cleaned.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d.*)?$/);
   if (iso) {
     const year = parseInt(iso[1], 10);
     const month = parseInt(iso[2], 10);
     const day = parseInt(iso[3], 10);
-    return isRealCalendarDate(year, month, day) ? cleaned : "";
+    return isRealCalendarDate(year, month, day) ? `${iso[1]}-${iso[2]}-${iso[3]}` : "";
   }
   const compact = cleaned.match(/^(\d{4})(\d{2})(\d{2})$/);
   if (compact) {
@@ -62,7 +67,7 @@ export function parseAmount(s: string): number {
   const withoutSuffix = suffix ? s.replace(/\s*(cr|dr)\s*$/i, "") : s;
   const neg =
     withoutSuffix.includes("(") ||
-    withoutSuffix.trimStart().startsWith("-") ||
+    /^[^\d]*-/.test(withoutSuffix) || // a minus anywhere before the digits: "-5", "$-5", "USD -5"
     /-\s*$/.test(withoutSuffix) ||
     suffix === "dr";
   // Strip currency symbols, 3-letter currency codes ("USD 12.34" / "12.34 EUR"), parens,

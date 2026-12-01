@@ -135,6 +135,18 @@ fn validate_select_sql(sql: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Prepares a `db_select` statement only if SQLite reports it read-only. The prefix allowlist
+/// above passes `WITH c AS (SELECT 1) DELETE FROM t` and `PRAGMA user_version = 7`, which write
+/// when stepped; `sqlite3_stmt_readonly` refuses them before they run.
+fn prepare_read_only<'c>(conn: &'c Connection, sql: &str) -> Result<rusqlite::Statement<'c>, String> {
+    validate_select_sql(sql)?;
+    let stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
+    if !stmt.readonly() {
+        return Err("db_select: statement is not read-only".to_string());
+    }
+    Ok(stmt)
+}
+
 // ─── Commands ─────────────────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -164,12 +176,11 @@ fn db_select(
     sql: String,
     params: Vec<Value>,
 ) -> Result<Vec<Map<String, Value>>, String> {
-    validate_select_sql(&sql)?;
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     let bound: Vec<Box<dyn rusqlite::ToSql>> = params.iter().map(json_to_sql).collect();
     let refs: Vec<&dyn rusqlite::ToSql> = bound.iter().map(|b| b.as_ref()).collect();
 
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let mut stmt = prepare_read_only(&conn, &sql)?;
     let col_names: Vec<String> = stmt
         .column_names()
         .into_iter()
@@ -387,6 +398,62 @@ mod batch_tx_tests {
 
         let count: i64 = conn.query_row("SELECT count(*) FROM transactions", [], |r| r.get(0)).unwrap();
         assert_eq!(count, 2, "successful rows must be committed even though other rows in the batch failed");
+    }
+}
+
+#[cfg(test)]
+mod select_guard_tests {
+    use super::*;
+
+    fn one_row_table() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE t(x INTEGER); INSERT INTO t(x) VALUES (1);").unwrap();
+        conn
+    }
+
+    #[test]
+    fn read_only_statements_are_prepared() {
+        let conn = one_row_table();
+        for sql in [
+            "SELECT x FROM t",
+            "WITH c AS (SELECT x FROM t) SELECT * FROM c",
+            "PRAGMA table_info(t)",
+            "PRAGMA user_version",
+        ] {
+            if let Err(e) = prepare_read_only(&conn, sql) {
+                panic!("{sql} should be allowed: {e}");
+            }
+        }
+    }
+
+    #[test]
+    fn writing_statements_are_refused_and_change_nothing() {
+        let conn = one_row_table();
+        let mut accepted = Vec::new();
+        for sql in [
+            "WITH c AS (SELECT 1) DELETE FROM t",
+            "WITH c AS (SELECT 5 AS x) INSERT INTO t SELECT x FROM c",
+            "WITH c AS (SELECT 1) UPDATE t SET x = 2",
+            "PRAGMA user_version = 7",
+        ] {
+            match prepare_read_only(&conn, sql) {
+                Err(e) => assert_eq!(e, "db_select: statement is not read-only", "{sql}"),
+                // Step it as db_select would, so a statement let through shows up as a write below.
+                Ok(mut stmt) => {
+                    let _ = stmt.raw_query().next();
+                    accepted.push(sql);
+                }
+            }
+        }
+        let rows: Vec<i64> = conn
+            .prepare("SELECT x FROM t")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!((accepted, rows, version), (Vec::<&str>::new(), vec![1], 0));
     }
 }
 

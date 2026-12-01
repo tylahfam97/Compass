@@ -310,7 +310,7 @@ export async function evaluateGoals(
 
       } else if (g.type === "savings_rate_habit") {
         const targetRate = g.target_cents / 100; // e.g. 2000 -> 20%
-        const months12 = recentMonths(12, today);
+        const months12 = completedBudgetMonths(12, today); // finished months, as budget_streak
         let s = 0;
         for (const mo of months12) {
           const [ms, me] = monthBounds(mo);

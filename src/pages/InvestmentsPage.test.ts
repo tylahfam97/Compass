@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildPortfolioHistory, summarizeHoldings, holdingIdentity, assetClassAllocation, pairedReinvestIds } from "./InvestmentsPage";
-import type { HoldingClass, InvestmentActivity } from "@/lib/types";
+import { buildPortfolioHistory, summarizeHoldings, holdingIdentity, assetClassAllocation, pairedReinvestIds, groupHoldings } from "./InvestmentsPage";
+import { holdingRoiPct } from "@/lib/netWorth";
+import type { Holding, HoldingClass, InvestmentActivity } from "@/lib/types";
 
 describe("summarizeHoldings", () => {
   const lot = (mv: number, cost: number | null, income: number | null = null) =>
@@ -112,5 +113,25 @@ describe("pairedReinvestIds", () => {
     expect(pairedReinvestIds([a(2, "reinvest", -1234, "{}")]).size).toBe(0);
     expect(pairedReinvestIds([a(1, "dividend", 1234, "{}", 9), a(2, "reinvest", -1234, "{}")]).size).toBe(0);
     expect(pairedReinvestIds([a(1, "dividend", 1234, null), a(2, "reinvest", -1234, null)]).size).toBe(0);
+  });
+});
+
+describe("groupHoldings", () => {
+  const lot = (cost: number | null, mv: number) =>
+    ({ account_id: 1, security_type: "stock", symbol: "ZZABC", description: "Synthetic stock", shares: null,
+       market_value_cents: mv, cost_basis_cents: cost, est_annual_income_cents: null }) as Holding;
+
+  it("leaves a zero cost basis out of the group's ROI, as holdingRoiPct does for one lot", () => {
+    // Lot 1 cost $800, now $1,000; lot 2 reports a $0 cost basis and is worth $5,000. The row's
+    // ROI is lot 1's +25%; counting lot 2's value against lot 1's cost showed +650%.
+    const [g] = groupHoldings([lot(80_000, 100_000), lot(0, 500_000)]);
+    expect(g.totalMarketValueCents).toBe(600_000);
+    expect(holdingRoiPct(g.costBasisTrackedMarketValueCents, g.totalCostBasisCents)).toBeCloseTo(25);
+  });
+
+  it("shows a group whose only cost basis is zero as unknown, like one with none", () => {
+    const [g] = groupHoldings([lot(0, 500_000)]);
+    expect(g.totalCostBasisCents).toBeNull();
+    expect(holdingRoiPct(g.costBasisTrackedMarketValueCents, g.totalCostBasisCents)).toBeNull();
   });
 });
