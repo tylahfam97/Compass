@@ -126,13 +126,14 @@ describe("summarizeWatch", () => {
     expect(w.threePaycheckMonth).toBe(false);
   });
 
-  it("keeps the three-paycheck note for every-two-weeks pay when one payday moved", () => {
-    // Fridays every two weeks from May, with the July 10 payday paid two days early: one 12-day
-    // gap and one 16-day gap among eleven. October still has three paydays (2nd, 16th, 30th).
-    const paydays = ["2026-05-01", "2026-05-15", "2026-05-29", "2026-06-12", "2026-06-26", "2026-07-08", "2026-07-24", "2026-08-07", "2026-08-21", "2026-09-04", "2026-09-18", "2026-10-02"];
-    const detection = { paydays, lastPayday: "2026-10-02", nextPayday: "2026-10-16", cadenceDays: 14, source: "detected" as const };
-    const w = summarizeWatch({ detection, txns: [], bills: [], detected: [], today: "2026-10-05" });
+  it("does not call it a bonus month when twice-monthly paydays move off weekends", () => {
+    // Paid on the 1st and 15th, moved to the Friday before a weekend. Read from deposits on
+    // 2026-04-15 the median gap is 14 days, and a projected April 29 would make three paydays.
+    const deposits = ["2025-10-01", "2025-10-15", "2025-10-31", "2025-11-14", "2025-12-01", "2025-12-15", "2026-01-01", "2026-01-15", "2026-01-30", "2026-02-13", "2026-02-27", "2026-03-13", "2026-04-01", "2026-04-15"].map((d) => deposit(d));
+    const detected = detectPayCycle({ plannedPaydays: [], deposits, today: "2026-04-15" })!;
+    expect(detected.cadenceDays).toBe(14);
+    const w = summarizeWatch({ detection: detected, txns: [], bills: [], detected: [], today: "2026-04-15" });
     expect(w.monthPaydays).toBe(3);
-    expect(w.threePaycheckMonth).toBe(true);
+    expect(w.threePaycheckMonth).toBe(false);
   });
 });

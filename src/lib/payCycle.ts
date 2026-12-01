@@ -216,15 +216,13 @@ export function summarizeWatch(input: WatchInput): WatchSummary {
   while (probe.slice(0, 7) === monthKey) { inMonth.add(probe); probe = addDaysIso(probe, -detection.cadenceDays); }
   const monthPaydays = inMonth.size;
   // A third payday is a bonus month only on an every-two-weeks rhythm. Twice-monthly pay (1st and
-  // 15th) crosses each month end with a 16-18 day gap, so a quarter or more of its gaps are that
-  // long; every-two-weeks pay has one only when a payday is moved. Weekly pay always has four or
-  // five paydays.
-  // ponytail: a twice-monthly payer whose six or more known paydays all sit inside January-March
-  // of a non-leap year has a single long gap and still reads as fortnightly; cluster paydays by
-  // day of month if that ever matters.
+  // 15th) crosses month ends with 16-18 day gaps, and weekly pay always has four or five paydays.
+  // ponytail: any one such gap rules the rhythm out, so an every-two-weeks payer with a payday
+  // moved two days or more loses the note while that gap is in the known history, and a
+  // twice-monthly payer with only a few months of history and no such gap yet can still read as
+  // fortnightly. Cluster paydays by day of month if either ever matters.
   const gaps = detection.paydays.slice(1).map((d, i) => daysBetweenIso(detection.paydays[i], d));
-  const longGaps = gaps.filter((g) => g >= 16 && g <= 18).length;
-  const fortnightly = detection.cadenceDays >= 13 && detection.cadenceDays <= 15 && longGaps * 4 < Math.max(gaps.length, 1);
+  const fortnightly = detection.cadenceDays >= 13 && detection.cadenceDays <= 15 && !gaps.some((g) => g >= 16 && g <= 18);
 
   return {
     detection, cycleDays, dayIndex, daysLeft, current, past, typical, typicalTotalCents,

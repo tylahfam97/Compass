@@ -4,7 +4,7 @@
 
 ## Compass 1.3.25 — As Written 🧭
 
-Everything since 1.3.24. Imports now read a minus sign written after a currency symbol, keep the date a timestamp was written with, and read dotted dates day first. A $0 cost basis no longer inflates a holding's return, the three-paycheck note shows only for pay every two weeks, a savings rate streak counts finished months, and the app's database read command refuses statements that would write (#149).
+Everything since 1.3.24. Imports now read a minus sign written after a currency symbol, keep the date a timestamp was written with, and read dotted dates day first. A $0 cost basis no longer inflates a holding's return, the three-paycheck note is now tied to an every-two-weeks rhythm, a savings rate streak counts finished months, and the app's database read command refuses statements that would write (#149).
 
 ### Imports (#149)
 - An amount with the minus sign after the currency symbol or code, such as $-5.00, USD -12.34 or EUR -12,34, was imported as money coming in. It is now read as money going out. Amounts written -$5.00, (5.00), 5.00- or 5.00 DR read as before.
@@ -17,7 +17,7 @@ Everything since 1.3.24. Imports now read a minus sign written after a currency 
 - A holding whose only cost basis is $0 shows no ROI, as before.
 
 ### This pay cycle (#149)
-- The pay cycle card on the Dashboard said "A three-paycheck month" to people paid twice a month, on the 1st and 15th for example, and to people paid every week. It now says so only when you are paid every two weeks and three paydays fall in the month.
+- The pay cycle card on the Dashboard said "A three-paycheck month" to people paid twice a month, on the 1st and 15th for example, and to people paid every week. It now keeps the note for pay that arrives every two weeks. Twice-monthly pay is told apart by the 16 to 18 day gap it leaves across a month end, and weekly pay by its seven-day rhythm.
 
 ### Goals (#149)
 - A savings rate habit goal counted the month in progress, so its streak read 0 for much of every month, until enough income came in. The streak now counts finished months only, as the budget streak goal already does.
@@ -26,10 +26,10 @@ Everything since 1.3.24. Imports now read a minus sign written after a currency 
 - The app's database read command checked how a statement starts and refused ; and --, so a single statement that starts like a read but writes could get through. It now asks SQLite whether the prepared statement only reads, and refuses it before it runs if not. Only script already running inside the app window can send such a statement. Compass's own reads only read and are not affected.
 
 ### Tests and limits
-- Each change has new unit tests, written before the fix. Before the fixes, 10 of the 14 new tests failed and the 4 that check what already worked passed; with the fixes all 14 pass. The time zone tests were also run with the clock set to New York, where 2026-01-05T00:00:00Z had been read as January 4. The unit tests pass (575 in 43 files) and the web front end builds.
+- Each change has new unit tests, written before the fix. Before the fixes, 11 of the 14 new tests failed and the 3 that check what already worked passed; with the fixes all 14 pass. The time zone tests were also run with the clock set to New York, where 2026-01-05T00:00:00Z had been read as January 4. The unit tests pass (575 in 43 files) and the web front end builds.
 - Dotted dates are always read day first. A file that writes month-first dates with dots is now read the other way, except where the day is above 12.
 - Amounts and dates already imported are not changed. To correct a statement imported before this release, undo it in Import History and import it again.
-- The three-paycheck note now appears only on an every-two-weeks rhythm.
+- The three-paycheck note is decided from the gaps between known paydays. Someone paid every two weeks whose payday moved by two days or more does not see the note while that payday is in the 200 days of history the card reads. Twice-monthly pay with only a few months of history, moved off weekends, can still be read as every two weeks in an occasional month.
 - A savings rate streak now counts finished months only, so it no longer moves during the month.
 - The read-only check changes nothing for normal use. The Rust change was not compiled on the build host; the pull request's Rust check is the first to compile it and the first to run its tests against SQLCipher. The same check and tests were run in a separate test project against plain SQLite 3.45.0: the four writing statements were refused, and with the check removed they ran and changed the test table.
 - Windows WebView2 and macOS WKWebView were not exercised.
