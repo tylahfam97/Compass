@@ -23,10 +23,10 @@ Everything since 1.3.24. Imports now read a minus sign written after a currency 
 - A savings rate habit goal counted the month in progress, so its streak read 0 for much of every month, until enough income came in. The streak now counts finished months only, as the budget streak goal already does.
 
 ### Database guard (#149)
-- The app's database read command checked only how a statement starts, so a statement that starts like a read but writes could get through. It now asks SQLite whether the prepared statement only reads, and refuses it before it runs if not. Only script already running inside the app window can send such a statement. Compass's own reads only read and are not affected.
+- The app's database read command checked how a statement starts and refused ; and --, so a single statement that starts like a read but writes could get through. It now asks SQLite whether the prepared statement only reads, and refuses it before it runs if not. Only script already running inside the app window can send such a statement. Compass's own reads only read and are not affected.
 
 ### Tests and limits
-- Each change has new unit tests, written before the fix. Before the fixes, 10 of the 13 new tests failed and the 3 that check what already worked passed; with the fixes all 13 pass. The time zone tests were also run with the clock set to New York, where 2026-01-05T00:00:00Z had been read as January 4. The unit tests pass (574 in 43 files) and the app builds.
+- Each change has new unit tests, written before the fix. Before the fixes, 10 of the 14 new tests failed and the 4 that check what already worked passed; with the fixes all 14 pass. The time zone tests were also run with the clock set to New York, where 2026-01-05T00:00:00Z had been read as January 4. The unit tests pass (575 in 43 files) and the web front end builds.
 - Dotted dates are always read day first. A file that writes month-first dates with dots is now read the other way, except where the day is above 12.
 - Amounts and dates already imported are not changed. To correct a statement imported before this release, undo it in Import History and import it again.
 - The three-paycheck note now appears only on an every-two-weeks rhythm.

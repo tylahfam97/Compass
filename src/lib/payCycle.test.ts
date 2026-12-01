@@ -125,4 +125,14 @@ describe("summarizeWatch", () => {
     expect(w.monthPaydays).toBe(5);
     expect(w.threePaycheckMonth).toBe(false);
   });
+
+  it("keeps the three-paycheck note for every-two-weeks pay when one payday moved", () => {
+    // Fridays every two weeks from May, with the July 10 payday paid two days early: one 12-day
+    // gap and one 16-day gap among eleven. October still has three paydays (2nd, 16th, 30th).
+    const paydays = ["2026-05-01", "2026-05-15", "2026-05-29", "2026-06-12", "2026-06-26", "2026-07-08", "2026-07-24", "2026-08-07", "2026-08-21", "2026-09-04", "2026-09-18", "2026-10-02"];
+    const detection = { paydays, lastPayday: "2026-10-02", nextPayday: "2026-10-16", cadenceDays: 14, source: "detected" as const };
+    const w = summarizeWatch({ detection, txns: [], bills: [], detected: [], today: "2026-10-05" });
+    expect(w.monthPaydays).toBe(3);
+    expect(w.threePaycheckMonth).toBe(true);
+  });
 });
