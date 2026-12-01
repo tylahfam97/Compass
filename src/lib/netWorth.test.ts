@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 const db = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
 vi.mock("./db", () => ({ getDb: async () => ({ select: async () => db.rows }) }));
 
-import { computeInvestmentReturn } from "./netWorth";
+import { computeInvestmentReturn, getTopRoiHoldings } from "./netWorth";
 
 const row = (account_id: number, as_of_date: string, symbol: string, cost: number | null, mv: number, shares: number | null = null) => ({
   account_id, as_of_date, symbol, security_type: "stock", description: symbol,
@@ -53,5 +53,16 @@ describe("computeInvestmentReturn", () => {
     // knowable return is +25%; adding lot 2's value against lot 1's cost reported +650%.
     db.rows = [row(1, "2026-09-30", "ABC", 80_000, 100_000), row(1, "2026-09-30", "ABC", null, 500_000)];
     expect((await computeInvestmentReturn([1])).absoluteReturnPct).toBeCloseTo(25);
+  });
+});
+
+describe("getTopRoiHoldings", () => {
+  it("treats a zero cost basis as unknown, not as a lot bought for nothing", async () => {
+    // ABC lot 1 cost $800, now $1,000; lot 2 reports a $0 cost basis and is worth $5,000. Only
+    // lot 1's return is knowable (+25%); counting lot 2's value against lot 1's cost gave +650%.
+    db.rows = [row(1, "2026-09-30", "ABC", 80_000, 100_000), row(1, "2026-09-30", "ABC", 0, 500_000)];
+    const top = await getTopRoiHoldings([1]);
+    expect(top.stock).toHaveLength(1);
+    expect(top.stock![0].roiPct).toBeCloseTo(25);
   });
 });

@@ -2,6 +2,38 @@
 # Check us out at https://privatecompass.app
 # Hello! Another release just dropped 🧭 
 
+## Compass 1.3.25 — As Written 🧭
+
+Everything since 1.3.24. Imports now read a minus sign written after a currency symbol, keep the date a timestamp was written with, and read dotted dates day first. A $0 cost basis no longer inflates a holding's return, the three-paycheck note shows only for pay every two weeks, a savings rate streak counts finished months, and the app's database read command refuses statements that would write (#149).
+
+### Imports (#149)
+- An amount with the minus sign after the currency symbol or code, such as $-5.00, USD -12.34 or EUR -12,34, was imported as money coming in. It is now read as money going out. Amounts written -$5.00, (5.00), 5.00- or 5.00 DR read as before.
+- A date written as a timestamp with a time zone or offset, such as 2026-01-05T00:00:00Z or 2026-01-05T23:30:00-05:00, could be imported as the day before or the day after, depending on your computer's time zone. Compass now keeps the date written in the cell. Timestamps with fractions of a second are read the same way.
+- Dates written with dots, such as 25.12.2026 or 5.1.26, are read day first, the way German, Swiss and Austrian exports write them. Before, a dotted date with a day above 12 could be skipped, and 05.01.2026 could be read as May 1 instead of January 5. A dotted date that only works month first, such as 12.25.2026, is still read as December 25. Dates with slashes or dashes are read as before, so 05/01/2026 is still May 1.
+- Investment imports use the same date and amount reader, so they read these cells the same way.
+
+### Investments (#149)
+- A lot reported with a $0 cost basis was counted as a lot that cost nothing, so its whole value was set against the other lots' cost. A holding with one lot bought for $800 and now worth $1,000, plus a $5,000 lot reported at $0 cost, showed +650% where +25% is right. A $0 cost basis now counts as unknown in the ROI column of the Investments page and in Top performers on Insights, as it already did in the portfolio totals and return figures.
+- A holding whose only cost basis is $0 shows no ROI, as before.
+
+### This pay cycle (#149)
+- The pay cycle card on the Dashboard said "A three-paycheck month" to people paid twice a month, on the 1st and 15th for example, and to people paid every week. It now says so only when you are paid every two weeks and three paydays fall in the month.
+
+### Goals (#149)
+- A savings rate habit goal counted the month in progress, so its streak read 0 for much of every month, until enough income came in. The streak now counts finished months only, as the budget streak goal already does.
+
+### Database guard (#149)
+- The app's database read command checked only how a statement starts, so a statement that starts like a read but writes could get through. It now asks SQLite whether the prepared statement only reads, and refuses it before it runs if not. Only script already running inside the app window can send such a statement. Compass's own reads only read and are not affected.
+
+### Tests and limits
+- Each change has new unit tests, written before the fix. Before the fixes, 10 of the 13 new tests failed and the 3 that check what already worked passed; with the fixes all 13 pass. The time zone tests were also run with the clock set to New York, where 2026-01-05T00:00:00Z had been read as January 4. The unit tests pass (574 in 43 files) and the app builds.
+- Dotted dates are always read day first. A file that writes month-first dates with dots is now read the other way, except where the day is above 12.
+- Amounts and dates already imported are not changed. To correct a statement imported before this release, undo it in Import History and import it again.
+- The three-paycheck note now appears only on an every-two-weeks rhythm.
+- A savings rate streak now counts finished months only, so it no longer moves during the month.
+- The read-only check changes nothing for normal use. The Rust change was not compiled on the build host; the pull request's Rust check is the first to compile it and the first to run its tests against SQLCipher. The same check and tests were run in a separate test project against plain SQLite 3.45.0: the four writing statements were refused, and with the check removed they ran and changed the test table.
+- Windows WebView2 and macOS WKWebView were not exercised.
+
 ## Compass 1.3.24 — Plain Text 🧭
 
 Everything since 1.3.23. The Transactions CSV export now writes descriptions, categories and notes so spreadsheet apps treat them as text, backup files are named with your local date, and the TLS library under the in-app updater takes a patch release (#148).

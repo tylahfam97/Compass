@@ -58,6 +58,33 @@ describe("parseDate", () => {
     expect(parseDate("20260905")).toBe("2026-09-05");
     expect(parseDate("20260231")).toBe("");
   });
+
+  it("keeps the written date of an ISO timestamp with a zone, offset or fractional seconds", () => {
+    expect(parseDate("2026-01-05T00:00:00Z")).toBe("2026-01-05");
+    expect(parseDate("2026-01-05T23:30:00-05:00")).toBe("2026-01-05");
+    expect(parseDate("2026-01-05T10:15:30.000Z")).toBe("2026-01-05");
+    expect(parseDate("2026-01-05 10:15:30.123")).toBe("2026-01-05");
+  });
+
+  it("rejects an impossible calendar date in an ISO timestamp", () => {
+    expect(parseDate("2026-02-31T00:00:00Z")).toBe("");
+  });
+
+  it("reads dotted dates day-first", () => {
+    expect(parseDate("25.12.2026")).toBe("2026-12-25");
+    expect(parseDate("05.01.2026")).toBe("2026-01-05");
+    expect(parseDate("5.1.26")).toBe("2026-01-05");
+    expect(parseDate("25.12.2026 14:32")).toBe("2026-12-25");
+  });
+
+  it("swaps an unambiguous month-first dotted date and rejects an impossible one", () => {
+    expect(parseDate("12.25.2026")).toBe("2026-12-25");
+    expect(parseDate("31.02.2026")).toBe("");
+  });
+
+  it("still reads an ambiguous slash date month-first", () => {
+    expect(parseDate("05/01/2026")).toBe("2026-05-01");
+  });
 });
 
 describe("parseAmount", () => {
@@ -110,6 +137,24 @@ describe("parseAmount", () => {
   it("still treats a US thousands comma as a separator", () => {
     expect(parseAmount("1,234")).toBe(1234);
     expect(parseAmount("12,345.67")).toBe(12345.67);
+  });
+
+  it("treats a minus after a currency symbol or code as negative", () => {
+    expect(parseAmount("$-5.00")).toBe(-5);
+    expect(parseAmount("USD -12.34")).toBe(-12.34);
+    expect(parseAmount("EUR -12,34")).toBe(-12.34);
+    expect(parseAmount("- $5.00")).toBe(-5);
+  });
+
+  it("still reads the signs it already handled", () => {
+    expect(parseAmount("-$5.00")).toBe(-5);
+    expect(parseAmount("$5.00")).toBe(5);
+    expect(parseAmount("5.00-")).toBe(-5);
+    expect(parseAmount("(5.00)")).toBe(-5);
+    expect(parseAmount("USD 12.34")).toBe(12.34);
+    expect(parseAmount("+5.00")).toBe(5);
+    expect(parseAmount("5.00 DR")).toBe(-5);
+    expect(parseAmount("5.00 CR")).toBe(5);
   });
 });
 

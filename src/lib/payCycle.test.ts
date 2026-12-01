@@ -105,4 +105,24 @@ describe("summarizeWatch", () => {
     expect(oct.monthPaydays).toBe(3);
     expect(oct.threePaycheckMonth).toBe(true);
   });
+
+  it("does not call a month with three projected paydays a bonus month for twice-monthly pay", () => {
+    // Pay on the 1st and 15th: the 16-17 day gaps around month ends set the cadence to 16, and
+    // the 15th plus 16 days projects a third January payday that never comes.
+    const planned = detectPayCycle({ plannedPaydays: ["2026-12-15", "2027-01-01", "2027-01-15", "2027-02-01", "2027-02-15"], deposits: [], today: "2027-01-10" })!;
+    expect(summarizeWatch({ detection: planned, txns: [], bills: [], detected: [], today: "2027-01-10" }).threePaycheckMonth).toBe(false);
+    // The same schedule read from deposits has a 14-day median cadence; its 16- and 17-day gaps
+    // still mark it as twice-monthly.
+    const deposits = ["2026-11-01", "2026-11-15", "2026-12-01", "2026-12-15", "2027-01-01", "2027-01-15"].map((d) => deposit(d));
+    const detected = detectPayCycle({ plannedPaydays: [], deposits, today: "2027-01-20" })!;
+    expect(detected.cadenceDays).toBe(14);
+    expect(summarizeWatch({ detection: detected, txns: [], bills: [], detected: [], today: "2027-01-20" }).threePaycheckMonth).toBe(false);
+  });
+
+  it("does not call every month a bonus month for weekly pay", () => {
+    const detection = { paydays: ["2026-10-02"], lastPayday: "2026-10-02", nextPayday: "2026-10-09", cadenceDays: 7, source: "detected" as const };
+    const w = summarizeWatch({ detection, txns: [], bills: [], detected: [], today: "2026-10-05" });
+    expect(w.monthPaydays).toBe(5);
+    expect(w.threePaycheckMonth).toBe(false);
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { goalIsOnTrack, goalPct, projectGoalCompletion, monthlyPaceFromBalances, monthBounds, daysElapsed, currentWeekBounds, recentMonths } from "./goals";
+import { goalIsOnTrack, goalPct, projectGoalCompletion, monthlyPaceFromBalances, monthBounds, daysElapsed, currentWeekBounds, recentMonths, evaluateGoals } from "./goals";
 
 const base = { target_months: null, streak: 0, noBalanceData: false };
 
@@ -57,5 +57,25 @@ describe("date helpers", () => {
     expect(daysElapsed("2026-08", today)).toBe(31);
     expect(currentWeekBounds(today)).toEqual(["2026-09-07", "2026-09-14"]);
     expect(recentMonths(3, new Date(2026, 2, 31))).toEqual(["2026-03", "2026-02", "2026-01"]);
+  });
+});
+
+describe("evaluateGoals savings-rate streak", () => {
+  it("counts finished months, not the month in progress with no income yet", async () => {
+    const goal = { id: 1, name: "Save a fifth", type: "savings_rate_habit", category_id: null, account_id: null,
+      target_cents: 2000, target_months: 3, active: 1, created_at: "2025-01-01 00:00:00" };
+    // Nov 2025 to Sep 2026 save half of income; Oct 2025 saves 5%; Oct 2026 has no income yet.
+    const select = async (sql: string, params: unknown[] = []) => {
+      if (sql.includes("FROM goals g")) return [goal];
+      if (!sql.includes("as income")) return [];
+      const ms = String(params[1]);
+      if (ms >= "2026-10-01") return [{ income: 0, expenses: 4_000 }];
+      if (ms >= "2025-11-01") return [{ income: 100_000, expenses: 50_000 }];
+      return [{ income: 100_000, expenses: 95_000 }];
+    };
+    const db = { select } as unknown as Parameters<typeof evaluateGoals>[0];
+    const [g] = await evaluateGoals(db, 1, "2026-10", new Date(2026, 9, 10));
+    expect(g.current_streak).toBe(11);
+    expect(g.on_track).toBe(true);
   });
 });

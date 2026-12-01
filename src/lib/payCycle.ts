@@ -215,10 +215,17 @@ export function summarizeWatch(input: WatchInput): WatchSummary {
   probe = addDaysIso(detection.lastPayday, -detection.cadenceDays);
   while (probe.slice(0, 7) === monthKey) { inMonth.add(probe); probe = addDaysIso(probe, -detection.cadenceDays); }
   const monthPaydays = inMonth.size;
+  // A third payday is a bonus month only on an every-two-weeks rhythm. Twice-monthly pay (1st and
+  // 15th) has 16-18 day gaps at month ends, and weekly pay always has four or five paydays.
+  // ponytail: a twice-monthly payer whose whole known history sits inside February-March of a
+  // non-leap year has only 14-day gaps and still reads as fortnightly; cluster paydays by day of
+  // month if that ever matters.
+  const gaps = detection.paydays.slice(1).map((d, i) => daysBetweenIso(detection.paydays[i], d));
+  const fortnightly = detection.cadenceDays >= 13 && detection.cadenceDays <= 15 && !gaps.some((g) => g >= 16 && g <= 18);
 
   return {
     detection, cycleDays, dayIndex, daysLeft, current, past, typical, typicalTotalCents,
     spentSoFarCents, usualByNowCents, paceDeltaCents: spentSoFarCents - usualByNowCents, leftPerDayCents,
-    monthPaydays, threePaycheckMonth: detection.cadenceDays <= 16 && monthPaydays >= 3,
+    monthPaydays, threePaycheckMonth: fortnightly && monthPaydays >= 3,
   };
 }
