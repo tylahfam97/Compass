@@ -805,7 +805,8 @@ test("Reports uses exact selected dates and opens expense details", async ({ pag
   await page.getByLabel("Report end date", { exact: true }).fill(today);
   const expected = Number(database.prepare("SELECT SUM(-amount_cents) AS total FROM transactions WHERE date=?").get(today)?.total ?? 0);
   await expect(page.locator(".report-summary")).toContainText((expected / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }));
-  await page.getByRole("button", { name: /Green Market Groceries/ }).click();
+  // On the 1st the fixture keeps all twelve rows on today, so three Green Market rows match.
+  await page.getByRole("button", { name: /Green Market Groceries/ }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 

@@ -33,6 +33,7 @@ Everything since 1.3.24. Imports now read a minus sign written after a currency 
 - A savings rate streak now counts finished months only, so it no longer moves during the month.
 - The read-only check changes nothing for normal use. The Rust change was not compiled on the build host; the pull request's Rust check is the first to compile it and the first to run its tests against SQLCipher. The same check and tests were run in a separate test project against plain SQLite 3.45.0: the four writing statements were refused, and with the check removed they ran and changed the test table.
 - Windows WebView2 and macOS WKWebView were not exercised.
+- One browser test of the Reports page failed whenever it ran on the 1st of a month, because the test's sample data puts every row on that day and three rows then matched where the test expected one. The test now opens the first matching row. No app code changed for this.
 
 ## Compass 1.3.24 — Plain Text 🧭
 
