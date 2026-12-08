@@ -43,6 +43,26 @@ describe("findMissingScheduled", () => {
     expect(findMissingScheduled([{ ...rent, accountId: 2 }], txns, "2026-09-10", "2026-09-10")).toHaveLength(0);
   });
 
+  it("skips a rule bound to an account the coverage map has no data for", () => {
+    const coverageByAccount = new Map([[2, "2026-09-10"]]);
+    expect(findMissingScheduled([{ ...rent, accountId: 1 }], [], "2026-09-10", "2026-09-10", { coverageByAccount })).toEqual([]);
+  });
+
+  it("judges a rule bound to an account by that account's own coverage", () => {
+    const passed = new Map([[1, "2026-09-09"]]);
+    expect(findMissingScheduled([{ ...rent, accountId: 1 }], [], "2026-09-10", "2026-09-09", { coverageByAccount: passed })
+      .map((m) => m.expectedDate)).toEqual(["2026-09-01"]);
+    // The profile as a whole reaches past the due date, but account 1's own data does not.
+    const behind = new Map([[1, "2026-08-30"], [2, "2026-09-10"]]);
+    expect(findMissingScheduled([{ ...rent, accountId: 1 }], [], "2026-09-10", "2026-09-10", { coverageByAccount: behind })).toEqual([]);
+  });
+
+  it("uses the profile-wide coverage without a map or for a rule with no account", () => {
+    expect(findMissingScheduled([{ ...rent, accountId: 1 }], [], "2026-09-10", "2026-09-10")).toHaveLength(1);
+    const coverageByAccount = new Map([[2, "2026-08-30"]]);
+    expect(findMissingScheduled([{ ...rent, accountId: null }], [], "2026-09-10", "2026-09-10", { coverageByAccount })).toHaveLength(1);
+  });
+
   it("does not let one deposit satisfy two biweekly paychecks", () => {
     // Fridays Aug 14 and Aug 28 fall in the lookback window for Sep 10.
     const txns = [{ date: "2026-08-14", description: "PAYCHECK ACME CORP", amount_cents: 300000 }];

@@ -10,7 +10,7 @@
 //  - EXPENSES count on ANY account type - a credit-card purchase is real spending. The card
 //    payment out of checking is a Transfer (category 20) and excluded, so nothing is counted
 //    twice; loan statement snapshots are written as category 20 for the same reason.
-//  - Categories 20 (Transfers) and 29 (Excluded) never count as either.
+//  - Categories 20 (Transfers) and 29 (Excluded) never count as income, expense or category spend.
 //  - Per-CATEGORY spend nets refunds filed under that category, floored at $0 per period.
 //
 // Every fragment assumes `FROM transactions <t> JOIN accounts <a> ON <a>.id=<t>.account_id`.
@@ -41,13 +41,16 @@ export function expenseSumSql(t = "t"): string {
  * net-credit category reads as no spend rather than negative. A positive amount on a credit or
  * loan account is debt reduction, so it must not net down a category's spend even if it was
  * miscategorised. Group by month before averaging - the floor has to apply per period.
+ * Transfers and Excluded read as $0 here too, so a caller grouping by category without its own
+ * filter (the month recap, Suggest budgets) can never rank a card payment as spending.
  *
- * Safe under a LEFT JOIN to `accounts`: a NULL `account_type` makes the first branch NULL
+ * Safe under a LEFT JOIN to `accounts`: a NULL `account_type` makes the credit/loan branch NULL
  * rather than true, so the row falls through to the netting branch.
  */
 export function categorySpendSql(t = "t", a = "a"): string {
-  return `MAX(0, SUM(CASE WHEN ${t}.amount_cents>0 AND ${a}.account_type IN ('credit','loan')
-                          THEN 0 ELSE -${t}.amount_cents END))`;
+  return `MAX(0, SUM(CASE WHEN NOT ${notExcludedCategory(t)} THEN 0
+                          WHEN ${t}.amount_cents>0 AND ${a}.account_type IN ('credit','loan') THEN 0
+                          ELSE -${t}.amount_cents END))`;
 }
 
 export function categoryNetSql(t = "t", a = "a"): string {

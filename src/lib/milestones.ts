@@ -117,7 +117,12 @@ export function detectNewMilestones(
   profileId: number,
   input: {
     netWorthCents?: number;
-    debts?: { id: number; name: string; balanceCents: number | null; firstKnownBalanceCents?: number | null }[];
+    debts?: {
+      id: number; name: string; balanceCents: number | null; firstKnownBalanceCents?: number | null;
+      /** The balance history showed an amount owed at some point; `false` means there was never a
+       *  debt to pay off. Leave undefined when unknown. */
+      everOwed?: boolean;
+    }[];
     goals?: { id: number; name: string; pct: number }[];
     /** Budgets for a single COMPLETED month - passing a month that hasn't ended yet would
      *  celebrate a budget the user can still blow through. All entries must share one `month`;
@@ -168,17 +173,22 @@ export function detectNewMilestones(
 
   for (const d of input.debts ?? []) {
     if (d.balanceCents === null) continue;
-    const key = `debt_paid_${d.id}`;
-    if (d.balanceCents >= 0 && !seen.has(key)) {
-      events.push({
-        key,
-        title: "Debt paid off",
-        message: `${d.name} is paid off. That balance is gone for good.`,
-        tier: "major",
-        icon: "trophy",
-      });
-      seen.add(key);
-      continue; // fully paid off supersedes any partial-progress milestone for this debt
+    if (d.balanceCents >= 0) {
+      // Fully paid off supersedes any partial-progress milestone for this debt, on every later
+      // visit too. A card that never owed anything has nothing to celebrate; its key stays
+      // unseen so a balance it carries and clears later still gets the moment.
+      const key = `debt_paid_${d.id}`;
+      if (!seen.has(key) && d.everOwed !== false) {
+        events.push({
+          key,
+          title: "Debt paid off",
+          message: `${d.name} is paid off. That balance is gone for good.`,
+          tier: "major",
+          icon: "trophy",
+        });
+        seen.add(key);
+      }
+      continue;
     }
 
     // Partial paydown progress, e.g. "50% of the way to paying off your Visa" - only
@@ -187,20 +197,21 @@ export function detectNewMilestones(
     const startAbs = Math.abs(d.firstKnownBalanceCents);
     const currentAbs = Math.abs(d.balanceCents);
     const pctPaidDown = ((startAbs - currentAbs) / startAbs) * 100;
-    for (const threshold of DEBT_PROGRESS_THRESHOLDS) {
-      const progressKey = `debt_progress_${threshold}_${d.id}`;
-      if (pctPaidDown >= threshold && !seen.has(progressKey)) {
-        events.push({
-          key: progressKey,
-          title: `${threshold}% paid down`,
-          message: `You're ${threshold}% of the way to paying off ${d.name}.`,
-          tier: threshold >= 75 ? "major" : "standard",
-          icon: "trending-up",
-        });
-        seen.add(progressKey);
-        break; // only fire the single highest threshold newly crossed, not every one below it
-      }
+    // Celebrate only the highest threshold crossed, and only if it is new, then mark every
+    // crossed one seen (as the net-worth thresholds above do). Firing the highest *unseen* one
+    // instead counted 50% and 25% down on later visits to an unchanged balance.
+    const crossed = DEBT_PROGRESS_THRESHOLDS.filter((threshold) => pctPaidDown >= threshold);
+    const top = crossed[0];
+    if (top !== undefined && !seen.has(`debt_progress_${top}_${d.id}`)) {
+      events.push({
+        key: `debt_progress_${top}_${d.id}`,
+        title: `${top}% paid down`,
+        message: `You're ${top}% of the way to paying off ${d.name}.`,
+        tier: top >= 75 ? "major" : "standard",
+        icon: "trending-up",
+      });
     }
+    for (const threshold of crossed) seen.add(`debt_progress_${threshold}_${d.id}`);
   }
 
   for (const g of input.goals ?? []) {

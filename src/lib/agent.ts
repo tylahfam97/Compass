@@ -288,7 +288,11 @@ async function _insightsForProfile(profileId: number): Promise<Insight[]> {
      GROUP BY a.id`,
     [profileId]
   );
-  const coverageByAccount = new Map(freshnessRows.map((r) => [r.id, r.last_date]));
+  // Per-account coverage from the same rows findMissingScheduled matches against (`recent` is
+  // ordered by date, so the last row per account wins): a rule bound to an account with no rows
+  // here (excluded, loan, nothing imported) has no entry and is skipped rather than judged
+  // against other accounts' dates.
+  const coverageByAccount = new Map(recent.map((r) => [r.account_id, r.date]));
 
   const detectedCharges = await detectRecurringCharges([profileId]);
   const planned = await getPlannedRules(profileId, detectedCharges);

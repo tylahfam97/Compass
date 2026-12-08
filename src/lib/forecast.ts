@@ -169,6 +169,9 @@ export function expandOccurrences(rules: ForecastRule[], from: Date, to: Date): 
  * the right cadence, and the day is taken from when it was last seen. Charges that actually
  * follow an "nth weekday" pattern (a "3rd Thursday" bill) will land within a few days rather
  * than exactly - which is why detected charges are shown as lower-confidence in the UI.
+ *
+ * The schedule starts the day after `last_seen`: that posting is already in the starting
+ * balance, so starting on it would project the charge a second time on the day it posts.
  */
 export function detectedChargeToRule(
   charge: {
@@ -189,7 +192,7 @@ export function detectedChargeToRule(
     cadence: "monthly",
     day_of_month: toLocalDate(charge.last_seen).getDate(),
     day_of_week: null,
-    start_date: charge.last_seen,
+    start_date: toISODate(addDays(toLocalDate(charge.last_seen), 1)),
     category_name: charge.category_name ?? null,
     category_color: charge.category_color ?? null,
   };
