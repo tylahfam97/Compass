@@ -42,8 +42,10 @@ export async function getPlannedRules(profileId: number, detectedCharges?: Recur
 
   // A charge the user has already scheduled would otherwise be projected twice - matched
   // loosely, since a hand-typed "SoFi" and the bank's full ACH descriptor are the same bill.
+  // Only a bill rule can stand in for a detected charge (always money out): an income rule
+  // with the same payee name must not hide it.
   const detected: ForecastRule[] = charges
-    .filter((c) => !activeRules.some((r) => chargeMatchesRule(c, r)))
+    .filter((c) => !activeRules.some((r) => r.amount_cents < 0 && chargeMatchesRule(c, r)))
     .map(detectedChargeToRule);
 
   return { rules, detected, hasIncomeRule: activeRules.some((r) => r.amount_cents > 0), activeRules, detectedCharges: charges };

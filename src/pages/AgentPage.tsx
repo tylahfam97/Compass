@@ -1017,13 +1017,15 @@ export default function AgentPage() {
         const series = debtTrends[i];
         const trendCents = series.length > 1 ? Math.round((series[series.length - 1].value - series[0].value) * 100) : null;
         const firstKnownBalanceCents = series.length > 0 ? Math.round(series[0].value * 100) : null;
-        return { ...l, trendCents, firstKnownBalanceCents };
+        // Loans and cards are stored negative, so any point below zero was an amount owed.
+        const everOwed = series.some((p) => p.value < 0);
+        return { ...l, trendCents, firstKnownBalanceCents, everOwed };
       });
       setLoans(debtsWithTrend);
 
       const newMilestones = detectNewMilestones(profileId, {
         netWorthCents: nw.netWorthCents,
-        debts: debtsWithTrend.map((d) => ({ id: d.id, name: d.name, balanceCents: d.balance_cents, firstKnownBalanceCents: d.firstKnownBalanceCents })),
+        debts: debtsWithTrend.map((d) => ({ id: d.id, name: d.name, balanceCents: d.balance_cents, firstKnownBalanceCents: d.firstKnownBalanceCents, everOwed: d.everOwed })),
         healthGrade: profileScore.grade,
       });
       enqueueMilestones(newMilestones);

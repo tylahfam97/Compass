@@ -53,6 +53,8 @@ function daysBetween(a: string, b: string): number {
  * `coverageThroughIso` is the newest transaction date the profile has on enabled accounts: an
  * occurrence is only "missing" when the imported data actually reaches past it, otherwise the
  * user simply has not imported that week yet and the right message is "import", not "missed".
+ * With `coverageByAccount`, a rule that names an account is judged only by that account's own
+ * newest date, and skipped when the map has no entry for it (no rows Compass can match against).
  */
 export function findMissingScheduled(
   rules: ScheduledRule[],
@@ -79,7 +81,10 @@ export function findMissingScheduled(
       chargeMatchesRule({ description: t.description, amount_cents: t.amount_cents }, rule)
     );
     const used = new Set<number>();
-    const coverage = (rule.accountId != null && options.coverageByAccount?.get(rule.accountId)) || coverageThroughIso;
+    const coverage = rule.accountId != null && options.coverageByAccount
+      ? options.coverageByAccount.get(rule.accountId)
+      : coverageThroughIso;
+    if (!coverage) continue;
 
     for (const occ of occurrences) {
       // Not enough data to know yet.

@@ -82,6 +82,43 @@ describe("detectNewMilestones - debts", () => {
     });
     expect(events).toHaveLength(0);
   });
+
+  it("does not count lower paydown thresholds down on an unchanged balance", () => {
+    const snapshot = { debts: [{ id: 3, name: "Visa", balanceCents: -40_000, firstKnownBalanceCents: -200_000 }] };
+    expect(detectNewMilestones(1, snapshot).map((e) => e.key)).toEqual(["debt_progress_75_3"]);
+    expect(detectNewMilestones(1, snapshot)).toEqual([]);
+    expect(detectNewMilestones(1, snapshot)).toEqual([]);
+  });
+
+  it("does not follow a paid-off celebration with paydown thresholds", () => {
+    const snapshot = { debts: [{ id: 3, name: "Visa", balanceCents: 0, firstKnownBalanceCents: -200_000 }] };
+    expect(detectNewMilestones(1, snapshot).map((e) => e.key)).toEqual(["debt_paid_3"]);
+    expect(detectNewMilestones(1, snapshot)).toEqual([]);
+    expect(detectNewMilestones(1, snapshot)).toEqual([]);
+  });
+
+  it("does not call a card that never owed anything paid off, until it has been", () => {
+    const card = { id: 4, name: "Store card", balanceCents: 0, firstKnownBalanceCents: 0 };
+    expect(detectNewMilestones(1, { debts: [{ ...card, everOwed: false }] })).toEqual([]);
+    expect(detectNewMilestones(1, { debts: [{ ...card, everOwed: true }] }).map((e) => e.key)).toEqual(["debt_paid_4"]);
+  });
+
+  it("still steps paydown thresholds up as real progress is made", () => {
+    const at = (balanceCents: number) => detectNewMilestones(1, {
+      debts: [{ id: 3, name: "Visa", balanceCents, firstKnownBalanceCents: -200_000 }],
+    }).map((e) => e.key);
+    expect(at(-140_000)).toEqual(["debt_progress_25_3"]); // 30% paid down
+    expect(at(-80_000)).toEqual(["debt_progress_50_3"]); // 60%
+    expect(at(-40_000)).toEqual(["debt_progress_75_3"]); // 80%
+    expect(at(-40_000)).toEqual([]);
+  });
+
+  it("does not show a lower threshold after a higher one was already celebrated", () => {
+    // A seen-set left by an older version that celebrated 75% but not yet 50% or 25%.
+    store.set("compass_milestones_seen_1", JSON.stringify(["debt_progress_75_3"]));
+    const snapshot = { debts: [{ id: 3, name: "Visa", balanceCents: -40_000, firstKnownBalanceCents: -200_000 }] };
+    expect(detectNewMilestones(1, snapshot)).toEqual([]);
+  });
 });
 
 describe("detectNewMilestones - budgets held", () => {

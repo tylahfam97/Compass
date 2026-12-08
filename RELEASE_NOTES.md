@@ -2,6 +2,40 @@
 # Check us out at https://privatecompass.app
 # Hello! Another release just dropped 🧭 
 
+## Compass 1.3.26 — Counted Once 🧭
+
+Everything since 1.3.25. The month recap and Suggest budgets no longer treat Transfers or Excluded as spending, debt milestones on Insights are shown once, a detected recurring charge is no longer hidden by an income rule with the same name or projected twice on the day it posts, and the missed-bill insight only judges a bill by the account it is bound to (#150).
+
+### Month recap and budgets (#150)
+- The month-in-review recap shown when a new month starts could say "Most went to Transfers", for example after a credit card payment, while its own spending total left transfers out. It now names the largest spending category and leaves out Transfers and Excluded, as the total does. A month whose only money out is transfers shows no "Most went to" line.
+- "Suggest budgets from my spending" on the Budgets page could create a budget for Transfers or Excluded when they were among the six largest outflows. That budget always read $0 spent, because the Budgets page leaves those categories out of its totals. Suggestions now leave them out.
+- In the recap's count of budgets held, a budget on Transfers or Excluded now reads $0 spent, as it does on the Budgets page.
+
+### Debt milestones on Insights (#150)
+- A debt at 80% paid down showed "75% paid down" on one visit to Insights, "50% paid down" on the next and "25% paid down" on the one after, with no change in the balance. Each level now shows once, and a lower level never shows after a higher one.
+- A paid-off debt showed "Debt paid off" and then the same countdown from 75% on later visits. It now shows "Debt paid off" once and nothing after it.
+- A card whose balance history never showed an amount owed, such as a new or unused card at $0, got the full-screen "Debt paid off" moment. It no longer does. If that card later carries a balance and pays it off, it gets the moment then.
+
+### Plan and forecast (#150)
+- A detected recurring charge disappeared from Plan, the forecast and planned payments when you had an income rule with the same payee name, or a similar name and a similar amount. Only a bill rule now stands in for a detected charge.
+- On the day a detected monthly charge posted and was imported, the forecast took it off the balance a second time that day, because the posted charge is already in the starting balance. A detected charge is now projected from the day after it was last seen. A detected bill scheduled from Plan starts on that day too.
+
+### Missed bills on Insights (#150)
+- A bill bound to an account showed "scheduled for ... has not posted" every cycle when Compass could not see that account's transactions: an account excluded from insights, a loan account, or an account with nothing imported. A bill bound to an account is now judged only by that account's own newest imported date, and is not reported when Compass has no rows for it. Bills not bound to an account are checked as before.
+
+### Dependencies (#150)
+- The cookie crate in the Rust lockfile moves from 0.18.1 to 0.18.3. The advisory behind it concerns the crate's private-cookie feature, which Compass's dependencies do not enable, so nothing changes in the app.
+- react-router and react-router-dom in the npm lockfile move from 7.18.3 to 7.18.7, and their dependency set-cookie-parser from 2.7.2 to 2.7.3. The advisories fixed since 7.18.3 concern the framework and server-rendering modes, which Compass does not use: it runs the plain browser router inside the app window. No route or screen changes.
+
+### Tests and limits
+- Each change has new unit tests, written before the fix. Before the fixes, 14 of the 22 new tests failed and the 8 that check what already worked passed; with the fixes all 22 pass. The unit tests pass (597 in 45 files) and the web front end builds.
+- Budgets already created for Transfers or Excluded by Suggest budgets are not removed. Delete them on the Budgets page if you do not want them.
+- Milestone banners already shown are not shown again or withdrawn. A debt that showed 75% under an earlier version but not yet 50% or 25% does not show those now.
+- Whether a card ever owed is read from the balance history Compass has. A card whose first imported balance is already $0 does not get the paid-off moment for a balance paid before that.
+- The forecast change only affects the day a detected charge posts. From the next day the forecast is as before.
+- Bills bound to an account excluded from insights, a loan account or an account with nothing imported are no longer checked for missed payments.
+- The Rust lockfile change was not compiled on the build host; the pull request's Rust check is the first to compile it. Windows WebView2 and macOS WKWebView were not exercised.
+
 ## Compass 1.3.25 — As Written 🧭
 
 Everything since 1.3.24. Imports now read a minus sign written after a currency symbol, keep the date a timestamp was written with, and read dotted dates day first. A $0 cost basis no longer inflates a holding's return, the three-paycheck note is now tied to an every-two-weeks rhythm, a savings rate streak counts finished months, and the app's database read command refuses statements that would write (#149).

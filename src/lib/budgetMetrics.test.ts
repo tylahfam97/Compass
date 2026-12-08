@@ -24,9 +24,22 @@ describe("signed category budgets", () => {
   it("preserves capped chart semantics", () => {
     const database = new DatabaseSync(":memory:");
     try {
-      const result = database.prepare(`WITH t(amount_cents) AS (VALUES(-10000),(15000)),
+      const result = database.prepare(`WITH t(amount_cents,category_id) AS (VALUES(-10000,24),(15000,24)),
         a(account_type) AS (VALUES('checking')) SELECT ${categorySpendSql()} AS spent FROM t CROSS JOIN a`).get();
       expect(result?.spent).toBe(0);
+    } finally { database.close(); }
+  });
+  it.each([
+    [20, 0],
+    [29, 0],
+    [24, 10000],
+    [null, 10000],
+  ])("leaves Transfers and Excluded out of category spend (category %s)", (categoryId, expected) => {
+    const database = new DatabaseSync(":memory:");
+    try {
+      const result = database.prepare(`WITH t(amount_cents,category_id) AS (VALUES(-10000,?)),
+        a(account_type) AS (VALUES('checking')) SELECT ${categorySpendSql()} AS spent FROM t CROSS JOIN a`).get(categoryId);
+      expect(result?.spent).toBe(expected);
     } finally { database.close(); }
   });
   it("caps rollover without losing prior carry", () => {
