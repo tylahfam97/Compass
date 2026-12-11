@@ -26,4 +26,14 @@ describe("merchantKey", () => {
     expect(merchantKey("")).toBe("");
     expect(merchantKey("***")).toBe("");
   });
+
+  it("keeps the merchant name that follows a longer processor name", () => {
+    expect(merchantKey("PAYPAL *SPOTIFY")).toBe("PAYPAL SPOTIFY");
+    expect(merchantKey("PAYPAL *NETFLIX")).toBe("PAYPAL NETFLIX");
+    expect(merchantKey("GOOGLE *YOUTUBEPREMIUM")).not.toBe(merchantKey("GOOGLE *GSUITE"));
+    expect(merchantKey("GOOGLE *YOUTUBEPREMIUM")).toBe("GOOGLE YOUTUBEPREMIUM");
+    expect(merchantKey("GOOGLE *GSUITE")).toBe("GOOGLE GSUITE");
+    expect(merchantKey("PAYPAL *CLOUD BOX STORAGE")).toBe("PAYPAL CLOUD BOX STORAGE");
+    expect(merchantKey("PAYPAL SPOTIFY")).toBe("PAYPAL SPOTIFY");
+  });
 });

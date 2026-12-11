@@ -192,7 +192,9 @@ export async function computeInvestmentReturn(profileIds: number[]): Promise<Inv
     if (latestDate !== acctLatest.get(rows[0].account_id)) continue; // sold: absent from its account's latest snapshot
     const latestRows = rows.filter((r) => r.as_of_date === latestDate);
     const latestMv = latestRows.reduce((s, r) => s + (r.market_value_cents ?? 0), 0);
-    const latestCostRows = latestRows.filter((r) => r.cost_basis_cents !== null && r.cost_basis_cents !== 0);
+    // A lot with no value on file (a statement row without a readable value) has no knowable
+    // gain either; reading its missing value as $0 would report a total loss. A measured $0 counts.
+    const latestCostRows = latestRows.filter((r) => r.cost_basis_cents !== null && r.cost_basis_cents !== 0 && r.market_value_cents !== null);
     const latestCost = latestCostRows.reduce((s, r) => s + (r.cost_basis_cents ?? 0), 0);
 
     if (latestCost > 0) {
@@ -218,6 +220,9 @@ export async function computeInvestmentReturn(profileIds: number[]): Promise<Inv
     // ponytail: every change in units is treated as money added, so a split or a reinvested
     // distribution reads as price change only; use investment_activity (buy/reinvest) rows if
     // statements start carrying them for these holdings.
+    // A latest row with no value on file leaves the holding's change unknown, not a loss, so the
+    // holding is skipped too.
+    if (latestRows.some((r) => r.market_value_cents === null)) continue;
     const latestUnits = totalUnits(latestRows);
     const baseDate = [...new Set(rows.map((r) => r.as_of_date))]
       .filter((d) => d < latestDate && totalUnits(rows.filter((r) => r.as_of_date === d)) !== null)

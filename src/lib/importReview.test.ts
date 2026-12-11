@@ -29,4 +29,10 @@ describe("import category review", () => {
     expect(market.rows.map((r) => reviewedCategory(r, staged))).toEqual([7, 9, 7]);
     expect(reviewedCategory(rows[1], new Map())).toBe(2);
   });
+
+  it("keeps two merchants billed through the same processor in separate groups", () => {
+    const groups = groupRowsForReview([row(0, "PAYPAL *CLOUDBOX", -999, 3), row(1, "PAYPAL *MUSICPLUS", -1099, 4)]);
+    expect(groups).toHaveLength(2);
+    expect(groups.map((g) => g.rows.map((r) => r.rowIndex)).sort()).toEqual([[0], [1]]);
+  });
 });

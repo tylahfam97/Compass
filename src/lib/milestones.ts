@@ -192,7 +192,10 @@ export function detectNewMilestones(
     }
 
     // Partial paydown progress, e.g. "50% of the way to paying off your Visa" - only
-    // meaningful once we have a starting balance to measure progress against.
+    // meaningful once we have a starting balance to measure progress against. A debt already
+    // celebrated as paid off gets no levels after it: a new balance on a card used again is not
+    // progress against the first balance it ever had.
+    if (seen.has(`debt_paid_${d.id}`)) continue;
     if (d.firstKnownBalanceCents == null || d.firstKnownBalanceCents === 0) continue;
     const startAbs = Math.abs(d.firstKnownBalanceCents);
     const currentAbs = Math.abs(d.balanceCents);

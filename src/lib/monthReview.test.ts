@@ -24,7 +24,7 @@ sqlite.exec(`
 `);
 
 // One row per [date, category, amount] for a profile.
-function seed(profileId: number, rows: [string, number, number][]) {
+function seed(profileId: number, rows: [string, number | null, number][]) {
   const ins = sqlite.prepare("INSERT INTO transactions (account_id, profile_id, date, category_id, amount_cents) VALUES (1, ?, ?, ?, ?)");
   for (const [date, cat, amt] of rows) ins.run(profileId, date, cat, amt);
 }
@@ -33,6 +33,7 @@ function seed(profileId: number, rows: [string, number, number][]) {
 seed(1, [["2026-11-01", 1, 250000], ["2026-11-05", 20, -300000], ["2026-11-07", 5, -12000], ["2026-11-20", 5, -8000]]);
 seed(2, [["2026-11-01", 1, 250000], ["2026-11-05", 29, -300000], ["2026-11-07", 5, -12000], ["2026-11-20", 5, -8000]]);
 seed(3, [["2026-11-01", 1, 250000], ["2026-11-05", 20, -300000]]);
+seed(4, [["2026-11-03", null, -90000], ["2026-11-07", 5, -12000]]); // null: no category on file
 
 describe("getMonthInReview top category", () => {
   it("ignores a Transfers outflow (card payment) and keeps totals consistent", async () => {
@@ -52,5 +53,12 @@ describe("getMonthInReview top category", () => {
     const r = await getMonthInReview(3, "2026-11");
     expect(r).not.toBeNull();
     expect(r?.topCategory).toBeNull();
+  });
+
+  it("names uncategorized spending when it is the largest group", async () => {
+    const r = await getMonthInReview(4, "2026-11");
+    expect(r?.topCategory?.name).toBe("Uncategorized");
+    expect(r?.topCategory?.totalCents).toBe(90000);
+    expect(r?.expenseCents).toBe(102000);
   });
 });

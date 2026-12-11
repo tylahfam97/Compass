@@ -14,8 +14,12 @@ export function merchantKey(description: string): string {
   s = s.replace(/^[A-Z]{2,4}\s?\*\s*/, "");
   // Trailing "05/21 PURCHASE 402-935-7733 CA" style noise.
   s = s.replace(/\s+\d{2}\/\d{2}\s+.*$/, "");
-  // Order and reference codes: "*1A52U9IQ3", "*161".
-  s = s.replace(/\*[A-Z0-9]+/g, "");
+  // Order and reference codes: "*1A52U9IQ3", "*161". Only a star token with a digit is a code;
+  // without one it is the merchant behind a longer processor name ("PAYPAL *SPOTIFY" keeps
+  // SPOTIFY, so PayPal-billed merchants do not share one key).
+  // ponytail: a name with a digit after the star ("PAYPAL *7ELEVEN") still reads as a code, and
+  // a code made only of letters reads as a name; a per-processor list would tell them apart.
+  s = s.replace(/\*[A-Z0-9]*\d[A-Z0-9]*/g, "");
   // Store numbers: "#1234", "# 88".
   s = s.replace(/#\s*\d+/g, "");
   // Trailing bare numbers: "SHELL 40012".

@@ -283,7 +283,9 @@ function ProfileTrends() {
     if (complete.length === 0) return null;
     return Math.round(complete.reduce((s, m) => s + (m.income - m.expenses), 0) / complete.length);
   }, [monthly, currentMonthKey]);
-  const topCategoryOfRange = ranked.find((c) => c.name !== "Other") ?? null;
+  // The overflow bucket is always last and only exists past the top six real categories, so the
+  // first entry is a real category, even one the user named "Other".
+  const topCategoryOfRange = ranked[0] ?? null;
   const expandedCat = ranked.find((c) => c.name === expandedCatName);
   const latestChecking = checkingBalanceMonthly.length > 0 ? checkingBalanceMonthly[checkingBalanceMonthly.length - 1] : null;
   const latestCreditTotal = useMemo(() => {

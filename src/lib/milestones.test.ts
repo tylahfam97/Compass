@@ -119,6 +119,18 @@ describe("detectNewMilestones - debts", () => {
     const snapshot = { debts: [{ id: 3, name: "Visa", balanceCents: -40_000, firstKnownBalanceCents: -200_000 }] };
     expect(detectNewMilestones(1, snapshot)).toEqual([]);
   });
+
+  it("does not measure a paid-off card's new balance against its first balance", () => {
+    const at = (balanceCents: number) => detectNewMilestones(1, {
+      debts: [{ id: 3, name: "Visa", balanceCents, firstKnownBalanceCents: -200_000 }],
+    }).map((e) => e.key);
+    expect(at(0)).toEqual(["debt_paid_3"]);
+    expect(at(-50_000)).toEqual([]); // the card is used again: 75% "paid down" against the first balance
+    expect(at(-10_000)).toEqual([]);
+    // Another debt that was never paid off still steps through its levels.
+    const other = detectNewMilestones(1, { debts: [{ id: 5, name: "Store card", balanceCents: -40_000, firstKnownBalanceCents: -200_000 }] });
+    expect(other.map((e) => e.key)).toEqual(["debt_progress_75_5"]);
+  });
 });
 
 describe("detectNewMilestones - budgets held", () => {

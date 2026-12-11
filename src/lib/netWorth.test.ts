@@ -5,7 +5,7 @@ vi.mock("./db", () => ({ getDb: async () => ({ select: async () => db.rows }) })
 
 import { computeInvestmentReturn, getTopRoiHoldings } from "./netWorth";
 
-const row = (account_id: number, as_of_date: string, symbol: string, cost: number | null, mv: number, shares: number | null = null) => ({
+const row = (account_id: number, as_of_date: string, symbol: string, cost: number | null, mv: number | null, shares: number | null = null) => ({
   account_id, as_of_date, symbol, security_type: "stock", description: symbol,
   cost_basis_cents: cost, market_value_cents: mv, trade_date: null, shares,
 });
@@ -53,6 +53,25 @@ describe("computeInvestmentReturn", () => {
     // knowable return is +25%; adding lot 2's value against lot 1's cost reported +650%.
     db.rows = [row(1, "2026-09-30", "ABC", 80_000, 100_000), row(1, "2026-09-30", "ABC", null, 500_000)];
     expect((await computeInvestmentReturn([1])).absoluteReturnPct).toBeCloseTo(25);
+  });
+
+  it("leaves a lot with no market value on file out rather than reading it as a total loss", async () => {
+    db.rows = [row(1, "2026-09-30", "ABC", 80_000, null)];
+    expect(await computeInvestmentReturn([1])).toEqual({ absoluteReturnPct: null, annualizedReturnPct: null, hasCostBasis: false });
+
+    // Beside a lot that cost $1,000 and is worth $1,100, only that lot's +10% is knowable.
+    db.rows = [row(1, "2026-09-30", "ABC", 80_000, null), row(1, "2026-09-30", "ABC", 100_000, 110_000)];
+    expect((await computeInvestmentReturn([1])).absoluteReturnPct).toBeCloseTo(10);
+  });
+
+  it("still counts a measured $0 market value as a loss", async () => {
+    db.rows = [row(1, "2026-09-30", "ABC", 80_000, 0)];
+    expect((await computeInvestmentReturn([1])).absoluteReturnPct).toBeCloseTo(-100);
+  });
+
+  it("leaves a no-cost-basis holding out when its latest snapshot has no value on file", async () => {
+    db.rows = [row(3, "2026-06-30", "FUND", null, 100_000, 100), row(3, "2026-09-30", "FUND", null, null, 100)];
+    expect(await computeInvestmentReturn([1])).toEqual({ absoluteReturnPct: null, annualizedReturnPct: null, hasCostBasis: false });
   });
 });
 
