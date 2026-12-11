@@ -47,7 +47,7 @@ export async function getMonthInReview(profileId: number, month: string): Promis
        JOIN accounts a ON a.id=t.account_id
        LEFT JOIN categories c ON c.id=t.category_id
        WHERE t.profile_id=? AND t.date>=? AND t.date<?
-         AND t.category_id!=1 AND (c.parent_id IS NULL OR c.parent_id!=1)
+         AND (t.category_id IS NULL OR t.category_id!=1) AND (c.parent_id IS NULL OR c.parent_id!=1)
        GROUP BY t.category_id
        HAVING total > 0
        ORDER BY total DESC LIMIT 1`,

@@ -1,4 +1,4 @@
-import { chargeMatchesRule } from "../forecast";
+import { chargeMatchesRule, toISODate } from "../forecast";
 
 /**
  * The shape of a month's money: what came in, how much of it was spoken for before the month
@@ -228,12 +228,16 @@ export interface PaydayBurst {
   share: number;
   /** Share of the month's days those windows cover. */
   coveredShare: number;
+  /** Deposits whose window touches the month, including one paid in the last `windowDays`
+   *  days of the month before. */
   deposits: number;
 }
 
 /**
- * How much of a month's flexible spending lands in the few days right after a paycheck.
- * Returns null when the month has no qualifying deposit or no flexible spending.
+ * How much of a month's flexible spending lands in the few days right after a paycheck. A
+ * paycheck at the end of the previous month counts for the first days of this one.
+ * Returns null when no qualifying deposit's window touches the month or there is no flexible
+ * spending.
  */
 export function paydayBurstShare(
   txns: ShapeTxn[],
@@ -244,7 +248,10 @@ export function paydayBurstShare(
 ): PaydayBurst | null {
   const { minDepositCents = 50000, windowDays = 3 } = options;
   const inMonth = txns.filter((t) => t.date.slice(0, 7) === month);
-  const depositDates = [...new Set(inMonth.filter((t) => isIncomeTxn(t) && t.amount_cents >= minDepositCents).map((t) => t.date))].sort();
+  const [y, m] = month.split("-").map(Number);
+  const firstWindowDay = toISODate(new Date(y, m - 1, 1 - windowDays));
+  const depositDates = [...new Set(txns.filter((t) => t.date >= firstWindowDay && t.date.slice(0, 7) <= month
+    && isIncomeTxn(t) && t.amount_cents >= minDepositCents).map((t) => t.date))].sort();
   if (depositDates.length === 0) return null;
 
   const covered = new Set<string>();

@@ -28,4 +28,17 @@ describe("summarizeCategories", () => {
     expect(months).toEqual([{ month: "2026-10", Groceries: 2_500, Uncategorized: 700 }]);
     expect(summarizeCategories([])).toEqual({ ranked: [], months: [] });
   });
+
+  it("keeps the user's own Other category apart from the overflow bucket", () => {
+    const names = ["Other", "Rent", "Groceries", "Dining", "Utilities", "Transport", "Books"];
+    const rows = names.map((name, i) => row("2026-09", name, 10_000 - i * 1_000, 30 + i));
+    const { ranked, months } = summarizeCategories(rows);
+    expect(ranked[0]).toMatchObject({ name: "Other", categoryId: 30, total: 10_000 });
+    expect(ranked.map((c) => c.name)).toEqual(["Other", "Rent", "Groceries", "Dining", "Utilities", "Transport", "Other categories"]);
+    expect(ranked[6]).toMatchObject({ categoryId: null, total: 4_000 });
+    expect(months).toEqual([{
+      month: "2026-09", Other: 10_000, Rent: 9_000, Groceries: 8_000, Dining: 7_000, Utilities: 6_000, Transport: 5_000,
+      "Other categories": 4_000,
+    }]);
+  });
 });

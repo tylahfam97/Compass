@@ -115,4 +115,35 @@ describe("paydayBurstShare", () => {
     expect(paydayBurstShare([t("2026-08-02", -30000, "Target")], "2026-08", [], [])).toBeNull();
     expect(paydayBurstShare([t("2026-08-01", 185000, "Payroll")], "2026-08", [], [])).toBeNull();
   });
+
+  it("counts the first days of a month inside the window of a paycheck at the end of the month before", () => {
+    const rows = [
+      t("2026-03-31", 200000, "Payroll"), t("2026-04-01", -8000, "Groceries"),
+      t("2026-04-15", 200000, "Payroll"), t("2026-04-20", -2000, "Gas"),
+    ];
+    const r = paydayBurstShare(rows, "2026-04", [], [])!;
+    expect(r.share).toBeCloseTo(8000 / 10000, 6);
+    expect(r.deposits).toBe(2);
+    // Apr 1-3 from the Mar 31 paycheck, Apr 15-18 from the Apr 15 one.
+    expect(r.coveredShare).toBeCloseTo(7 / 30, 6);
+  });
+
+  it("ignores a paycheck whose window ends before the month starts", () => {
+    const rows = [
+      t("2026-03-28", 200000, "Payroll"), t("2026-04-01", -8000, "Groceries"),
+      t("2026-04-15", 200000, "Payroll"), t("2026-04-20", -2000, "Gas"),
+    ];
+    const r = paydayBurstShare(rows, "2026-04", [], [])!;
+    expect(r.share).toBe(0);
+    expect(r.deposits).toBe(1);
+  });
+
+  it("returns a result when the only window comes from the previous month's paycheck, across a year end", () => {
+    const rows = [t("2026-12-30", 200000, "Payroll"), t("2027-01-02", -5000, "Groceries"), t("2027-01-20", -5000, "Gas")];
+    const r = paydayBurstShare(rows, "2027-01", [], []);
+    expect(r).not.toBeNull();
+    expect(r!.share).toBeCloseTo(0.5, 6);
+    expect(r!.deposits).toBe(1);
+    expect(r!.coveredShare).toBeCloseTo(2 / 31, 6);
+  });
 });

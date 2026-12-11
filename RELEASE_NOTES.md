@@ -2,6 +2,43 @@
 # Check us out at https://privatecompass.app
 # Hello! Another release just dropped 🧭 
 
+## Compass 1.3.27 — Told Apart 🧭
+
+Everything since 1.3.26. Merchants billed through PayPal, Google and similar payment services are told apart, the month recap counts spending with no category, the payday insight counts a paycheck from the last days of the month before, an investment lot with no value on file no longer reads as a total loss, Trends keeps a category of your own named "Other" apart from the remaining categories, and a paid-off card that is used again no longer shows paydown levels (#151).
+
+### Merchants billed through a payment service (#151)
+- A bank description where a payment service name longer than four letters is followed by a star and the merchant's name, as PayPal and Google charges are often written (PAYPAL *NAME, GOOGLE *NAME), was grouped under the payment service alone, so every merchant billed through the same service counted as one merchant.
+- "Review categories before importing (optional)" put them in one group, so a category set for the group applied to all of them.
+- "Annual charge coming up" on Insights did not announce a yearly charge billed through PayPal when the PayPal charges of $20 or more from all merchants together fell in four or more different months of the past year, because the combined group looked monthly.
+- The "identical charges" insight could pair two charges from different merchants billed through PayPal on the same day, for the same amount, on the same account.
+- "Top merchants this month" and the "times in 30 days" insight on Insights, and the Merchant view of the Report builder on Reports, added them together as one merchant.
+- The text after the star is now kept as part of the merchant when it has no digit in it, so two merchants billed through PayPal are two merchants. Text after a star that has a digit in it is still read as an order or reference code and dropped, as before, so a line ending in a code such as *1A52U9IQ3 still groups with the merchant's other lines.
+
+### Month recap (#151)
+- The month-in-review recap shown when a new month starts left spending with no category on file out of its "Most went to" line, even when that was the largest group, while its own spending total included it. It now names Uncategorized when that spending is the largest.
+
+### Payday insight on Insights (#151)
+- "...% of your flexible spending happens within three days of payday" only looked at paychecks dated in the month itself. Spending on the first days of a month after a paycheck in the last three days of the month before counted as outside the window, so for people paid at the end of the month the figure could read low, or the insight could be left out. That paycheck's window now covers the first days of the next month too.
+
+### Investments (#151)
+- A lot whose latest statement row had no market value, such as a crypto wallet row with units but no price, was counted as worth $0. When the lot had a cost basis, or an earlier statement with a value and units to compare against, it read as a total loss and pulled down the portfolio return on Insights ("Portfolio down ...") and the Investment health score. A lot with no value on file is now left out of the return until a statement gives it a value. A $0 value that a statement does report still counts as a loss.
+
+### Trends (#151)
+- In "Where it went" on Trends, the readout beside the section title skipped any category named "Other", so when a category of your own named "Other" was the largest, it named the second-largest one instead. It now names the largest category, whatever its name.
+- When your own "Other" was among the six largest and more than six categories had spending, it shared its name with the bar that holds the remaining categories: there were two "Other" bars, picking one highlighted both, and the month-by-month amounts for your "Other" included the remaining categories. When one of your categories is named "Other", the bar for the remaining categories is now called "Other categories".
+
+### Debt milestones on Insights (#151)
+- After a card showed "Debt paid off", carrying a balance on it again measured the new balance against the card's first known balance, so a small new balance could show "75% paid down". A debt that has shown "Debt paid off" now gets no paydown levels after that. This replaces the limit listed for 1.3.26.
+
+### Tests and limits
+- Each fix has new unit tests for its logic, written before the fix. The one-line change to the Trends readout is covered by type checking and review, not by a unit test. Before the fixes, 10 of the 12 new tests failed and the 2 that check what already worked passed; with the fixes all 12 pass. The unit tests pass (609 in 45 files) and the web front end builds.
+- Merchant grouping changes only for descriptions with a star that is not part of a short tag of two to four letters at the start (such as SQ * or TST*), and only when the text after the star has no digit. A merchant name with a digit after the star is still read as a code and grouped under the payment service. A reference code made only of letters is now read as a name, so that line is grouped on its own.
+- Insights you dismissed for the old combined PayPal or Google group (an annual charge, identical charges or a merchant seen many times in 30 days) can appear once more under the separate merchants. Categories chosen during past imports are not changed.
+- The month recap ranks spending with no category on file and spending in the Uncategorized category as two groups, both shown as Uncategorized.
+- A lot with no value on file is left out of the portfolio return rather than guessed. A holding without a cost basis is left out entirely when any of its latest rows has no value.
+- A card that has shown "Debt paid off" gets no further paydown levels, even while a new balance on it is paid down.
+- Windows WebView2 and macOS WKWebView were not exercised.
+
 ## Compass 1.3.26 — Counted Once 🧭
 
 Everything since 1.3.25. The month recap and Suggest budgets no longer treat Transfers or Excluded as spending, debt milestones on Insights are shown once, a detected recurring charge is no longer hidden by an income rule with the same name or projected twice on the day it posts, and the missed-bill insight only judges a bill by the account it is bound to (#150).

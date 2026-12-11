@@ -95,4 +95,14 @@ describe("findAnnualCharges", () => {
     expect(findAnnualCharges(monthly, "2026-09-10")).toHaveLength(0);
     expect(findAnnualCharges([prime("2024-09-28", -900), prime("2025-09-28", -900)], "2026-09-10")).toHaveLength(0);
   });
+
+  it("finds a yearly renewal billed through a processor that also bills another merchant monthly", () => {
+    const yearly = ["2024-09-28", "2025-09-28"].map((date) => ({ description: "PAYPAL *CLOUDBOX", amount_cents: -9900, date }));
+    const monthly = ["2025-10-05", "2025-11-05", "2025-12-05", "2026-01-05", "2026-09-05"].map((date) => ({ description: "PAYPAL *MUSICPLUS", amount_cents: -2500, date }));
+    const out = findAnnualCharges([...yearly, ...monthly], "2026-09-10");
+    expect(out).toHaveLength(1);
+    expect(out[0].expectedDate).toBe("2026-09-28");
+    expect(out[0].description).toBe("PAYPAL *CLOUDBOX");
+    expect(out[0].amountCents).toBe(9900);
+  });
 });
