@@ -215,9 +215,11 @@ export function cellOrNull(row: string[], idx: number | undefined): string | nul
   return !v || BLANK_CELL_RE.test(v) ? null : v;
 }
 
+/** A money cell, or null when it is blank, a dash or text with no digit in it ("Unavailable"):
+ *  parseAmount reads such text as 0, and explanatory text never becomes $0. */
 export function parseMoneyOrNull(row: string[], idx: number | undefined): number | null {
   const v = cellOrNull(row, idx);
-  return v === null ? null : parseAmount(v);
+  return v === null || !/\d/.test(v) ? null : parseAmount(v);
 }
 
 export function parseSharesOrNull(row: string[], idx: number | undefined): number | null {
@@ -912,11 +914,15 @@ function parseEtradeHoldings(data: string[][]): InvestmentSection[] {
   return sections.filter((s) => s.rows.length > 0);
 }
 
-/** Maps E*TRADE's printed activity-type wording onto our internal activity taxonomy. */
+/** Maps E*TRADE's printed activity-type wording onto our internal activity taxonomy. Trades and
+ *  security transfers are read from the activity type alone: a security transfer's description
+ *  is the security's name, which can itself say Dividend, Interest or Tax. */
 export function classifyEtradeActivity(raw: string, description: string, amount: number): ActivityType {
+  const r = raw.toLowerCase();
   const s = `${raw} ${description}`.toLowerCase();
-  if (/^sold|\bsell\b|sold short/.test(raw.toLowerCase())) return "sell";
-  if (/^bought|\bbuy\b|purchase/.test(raw.toLowerCase())) return "buy";
+  if (/^sold|\bsell\b|sold short/.test(r)) return "sell";
+  if (/^bought|\bbuy\b|purchase/.test(r)) return "buy";
+  if (/transfer (into|out of) account|security transfer/.test(r)) return "transfer";
   if (/reinvest/.test(s)) return "reinvest";
   if (/dividend/.test(s)) return "dividend";
   if (/interest/.test(s)) return "interest";
@@ -1544,7 +1550,8 @@ export function parseInvestmentWorkbook(data: string[][]): ParsedInvestment | nu
         for (; j < data.length; j++) {
           const dataRow = data[j];
           const dCol0 = (dataRow[0] ?? "").trim();
-          if (/^total\b/i.test(dCol0)) { j++; break; }
+          // A subtotal row has no symbol; a holding whose name starts with "Total" does.
+          if (/^total\b/i.test(dCol0) && !cellOrNull(dataRow, colMap.symbol)) { j++; break; }
           if (!dCol0 && dataRow.every((c) => !c || !c.trim())) continue; // blank separator row
           if (ASSET_CLASS_LABELS.has(dCol0.toLowerCase())) continue; // asset-class sub-heading
 

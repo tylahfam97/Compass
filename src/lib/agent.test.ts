@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { aggregateSavingsRate, savingsRatePoints, runwayPoints, creditOwedCents, idleCashPaydown } from "./agent";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { aggregateSavingsRate, savingsRatePoints, runwayPoints, creditOwedCents, idleCashPaydown, simulateCustomDebtPayoff } from "./agent";
 
 describe("Health Score rubric", () => {
   it("savings rate bands: 5/10/15/20% boundaries, null = unmeasured neutral", () => {
@@ -82,5 +82,62 @@ describe("aggregateSavingsRate", () => {
   it("returns null when there is no income at all", () => {
     expect(aggregateSavingsRate([{ income: 0, expenses: 5_000 }])).toBeNull();
     expect(aggregateSavingsRate([])).toBeNull();
+  });
+});
+
+describe("simulateCustomDebtPayoff", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const debt = (id: number, balanceCents: number, minPaymentCents: number, monthlyRate = 0) => ({ id, balanceCents, monthlyRate, minPaymentCents });
+
+  it("counts a balance left at half a cent or less as paid off that month", () => {
+    // $25.00 at 0.02% a month is half a cent of interest, so the $25.00 minimum leaves half a cent.
+    const r = simulateCustomDebtPayoff([debt(1, 2_500, 2_500, 0.0002)], 0);
+    expect(r.monthsToPayoff).toBe(1);
+    expect(r.perDebtMonths).toEqual([{ id: 1, monthsToPayoff: 1 }]);
+    expect(r.payoffDate).not.toBeNull();
+  });
+
+  it("still never pays off a debt whose payment does not cover its interest", () => {
+    const r = simulateCustomDebtPayoff([debt(1, 100_000, 1_000, 0.02)], 0);
+    expect(r.monthsToPayoff).toBeNull();
+    expect(r.payoffDate).toBeNull();
+    expect(r.perDebtMonths).toEqual([{ id: 1, monthsToPayoff: null }]);
+  });
+
+  it("frees only the unused part of a final minimum in the month a debt clears", () => {
+    // $250.00 a month in all. Month 1: A takes $100.00 of its $200.00 minimum, so B gets its own
+    // $50.00 plus the $100.00 left over ($850.00 left), then $250.00 a month until month 5.
+    const r = simulateCustomDebtPayoff([debt(1, 10_000, 20_000), debt(2, 100_000, 5_000)], 0);
+    expect(r.monthsToPayoff).toBe(5);
+    expect(r.perDebtMonths).toEqual([{ id: 1, monthsToPayoff: 1 }, { id: 2, monthsToPayoff: 5 }]);
+    expect(r.totalPaidCents).toBe(110_000);
+  });
+
+  it("frees nothing in the month a minimum clears its debt exactly, and the whole minimum after", () => {
+    // Month 1: A's $100.00 minimum clears it, B pays $50.00 ($250.00 left). Months 2-3: $150.00 a month.
+    const r = simulateCustomDebtPayoff([debt(1, 10_000, 10_000), debt(2, 30_000, 5_000)], 0);
+    expect(r.monthsToPayoff).toBe(3);
+    expect(r.perDebtMonths).toEqual([{ id: 1, monthsToPayoff: 1 }, { id: 2, monthsToPayoff: 3 }]);
+  });
+
+  it("leaves a single debt with an extra payment where it was", () => {
+    // $1,000.00 at 1% a month, $300.00 minimum plus $100.00 extra: $610.00 left after month 1,
+    // $216.10 after month 2, and month 3's $218.261 is less than the minimum.
+    const r = simulateCustomDebtPayoff([debt(1, 100_000, 30_000, 0.01)], 10_000);
+    expect(r.monthsToPayoff).toBe(3);
+    expect(r.perDebtMonths).toEqual([{ id: 1, monthsToPayoff: 3 }]);
+    expect(r.totalInterestCents).toBe(1_826);
+    expect(r.totalPaidCents).toBe(101_826);
+  });
+
+  it("names the payoff month from the 1st, so the 31st never skips a shorter month", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2027, 0, 31, 12));
+    expect(simulateCustomDebtPayoff([debt(1, 10_000, 10_000)], 0).payoffDate).toBe("Feb 2027");
+    vi.setSystemTime(new Date(2027, 0, 15, 12));
+    expect(simulateCustomDebtPayoff([debt(1, 10_000, 10_000)], 0).payoffDate).toBe("Feb 2027");
   });
 });
