@@ -2498,7 +2498,10 @@ interface SimDebt { id: number; balance: number; monthlyRate: number; minPayment
 
 /** Month-by-month avalanche/snowball simulation - freed-up minimums roll into the next
  *  priority debt once a debt hits $0 (the standard debt "snowball rolling" behavior), for
- *  whichever `priorityOrder` (list of debt ids) the caller supplies. Returns null months if
+ *  whichever `priorityOrder` (list of debt ids) the caller supplies. In the month a debt's
+ *  minimum clears it, only the part of that minimum it did not need rolls over; from the next
+ *  month on, the whole minimum does. A balance left at half a cent or less is float residue
+ *  and counts as paid off that month. Returns null months if
  *  minimum payments (plus any extra) never fully pay off every debt within 50 years - i.e. the
  *  payment doesn't outpace interest at that rate. Also returns the month each individual debt
  *  hit $0 (`payoffMonthByDebtId`), used for the payoff timeline visualization. */
@@ -2525,15 +2528,16 @@ function simulateDebtPayoff(debts: SimDebt[], extraMonthlyCents: number, priorit
       d.balance += interest;
       totalInterest += interest;
     }
+    // Minimums first. A debt cleared in an earlier month frees its whole minimum; a debt whose
+    // last minimum is more than it owes frees only the unused part, so no money is paid twice.
+    let pool = extraMonthlyCents;
     for (const d of working) {
-      if (d.balance <= 0) continue;
+      if (d.balance <= 0) { pool += d.minPayment; continue; }
       const pay = Math.min(d.minPayment, d.balance);
       d.balance -= pay;
       totalPaid += pay;
+      pool += d.minPayment - pay;
     }
-    // Minimums freed up by debts that just hit $0 roll into this month's extra pool too.
-    const freedMinimums = working.filter((d) => d.balance <= 0).reduce((s, d) => s + d.minPayment, 0);
-    let pool = extraMonthlyCents + freedMinimums;
     for (const id of priorityOrder) {
       if (pool <= 0) break;
       const d = working.find((x) => x.id === id)!;
@@ -2544,6 +2548,8 @@ function simulateDebtPayoff(debts: SimDebt[], extraMonthlyCents: number, priorit
       pool -= pay;
     }
     for (const d of working) {
+      // Half a cent or less is float residue; the loop condition already treats it as paid.
+      if (d.balance > 0 && d.balance <= 0.5) { totalPaid += d.balance; d.balance = 0; }
       if (d.balance <= 0 && payoffMonthByDebtId[d.id] === null) payoffMonthByDebtId[d.id] = months;
     }
   }
@@ -2559,8 +2565,9 @@ function simulateDebtPayoff(debts: SimDebt[], extraMonthlyCents: number, priorit
 
 function payoffDateFromMonths(months: number | null): string | null {
   if (months == null) return null;
-  const d = new Date();
-  d.setMonth(d.getMonth() + months);
+  // Counted from the 1st, so on the 29th-31st a shorter payoff month never rolls into the next.
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() + months, 1);
   return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
 }
 

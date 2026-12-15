@@ -324,8 +324,14 @@ export function buildMoneyFlow(
     } else if (t.amount_cents < 0) {
       const cents = -t.amount_cents;
       bump(accountOut, cardId, day, cents);
-      const dest = destinationFor(t, prefix, 3);
-      flow(card.id, dest.id, dest.kind, t, cents, dest.color);
+      // As on checking, a row filed under Transfers (a cash advance, a balance transfer) moves
+      // money rather than buying something, so it is never a purchase category.
+      if (t.category_id === TRANSFER_CATEGORY_ID) {
+        flow(card.id, node(`${prefix}xfer-out`, "transfer-out", "Transfers out", 3).id, "transfer-out", t, cents);
+      } else {
+        const dest = destinationFor(t, prefix, 3);
+        flow(card.id, dest.id, dest.kind, t, cents, dest.color);
+      }
     }
   }
 
@@ -360,6 +366,8 @@ export function buildMoneyFlow(
   for (const [id, e] of edges) if (e.cents <= 0) edges.delete(id);
 
   // Fold the long tail so the map stays legible: extra deposits, categories and bills merge.
+  // Bucket ids sit under "fold:", which no id built from a name (inc:, cat:, bill:, rec:) starts
+  // with, so a category, bill or charge the user named "Other" is never taken for the bucket.
   const fold = (predicate: (n: NodeAcc) => boolean, keep: number, foldedId: string, foldedKind: FlowNodeKind, foldedLabel: string, column: FlowColumn) => {
     const candidates = [...nodes.values()].filter(predicate).map((n) => ({ n, cents: [...edges.values()].filter((e) => e.source === n.id || e.target === n.id).reduce((s, e) => s + e.cents, 0) }))
       .sort((a, b) => b.cents - a.cents);
@@ -384,14 +392,14 @@ export function buildMoneyFlow(
       nodes.delete(n.id);
     }
   };
-  fold((n) => n.kind === "income", maxIncome, "inc:other", "income", "Other deposits", 0);
-  fold((n) => n.kind === "category" && n.column === 2, maxCategories, "cat:other", "other", "Other spending", 2);
-  fold((n) => n.kind === "bills" && n.column === 2, maxBills, "bill:other", "bills", "Other scheduled bills", 2);
-  fold((n) => n.kind === "recurring" && n.column === 2, maxRecurring, "rec:other", "recurring", "Other recurring charges", 2);
+  fold((n) => n.kind === "income", maxIncome, "fold:inc", "income", "Other deposits", 0);
+  fold((n) => n.kind === "category" && n.column === 2, maxCategories, "fold:cat", "other", "Other spending", 2);
+  fold((n) => n.kind === "bills" && n.column === 2, maxBills, "fold:bill", "bills", "Other scheduled bills", 2);
+  fold((n) => n.kind === "recurring" && n.column === 2, maxRecurring, "fold:rec", "recurring", "Other recurring charges", 2);
   for (const card of [...nodes.values()].filter((n) => n.kind === "card")) {
     const p = `c${card.accountId}:`;
-    fold((n) => n.kind === "category" && n.column === 3 && n.id.startsWith(p), maxCardCategories, `${p}cat:other`, "other", "Other purchases", 3);
-    fold((n) => n.kind === "recurring" && n.column === 3 && n.id.startsWith(p), 4, `${p}rec:other`, "recurring", "Other recurring charges", 3);
+    fold((n) => n.kind === "category" && n.column === 3 && n.id.startsWith(p), maxCardCategories, `${p}fold:cat`, "other", "Other purchases", 3);
+    fold((n) => n.kind === "recurring" && n.column === 3 && n.id.startsWith(p), 4, `${p}fold:rec`, "recurring", "Other recurring charges", 3);
   }
 
   // Income sources take their commonest description as the label.

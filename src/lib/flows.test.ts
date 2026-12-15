@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildMoneyFlow, edgeCentsThrough, edgeTxnsOnDay, layoutFlow, matchTransfers, type FlowTxn } from "./flows";
+import { buildMoneyFlow, edgeCentsThrough, edgeTxnsOnDay, layoutFlow, matchTransfers, type FlowTxn, type MoneyFlow } from "./flows";
 
 let nextId = 1;
 function txn(partial: Partial<FlowTxn> & { date: string; amount_cents: number; account_id: number }): FlowTxn {
@@ -188,9 +188,9 @@ describe("buildMoneyFlow", () => {
     for (let i = 0; i < 12; i++) rows.push(txn({ date: "2026-09-09", amount_cents: -(500 + i), account_id: CHECKING, description: `Shop ${i}`, category_id: 100 + i, category_name: `Category ${i}` }));
     const flow = buildMoneyFlow({ txns: rows, bills: [], detected: [], month }, { maxIncomeSources: 3, maxCategories: 4 });
     expect(flow.nodes.filter((n) => n.kind === "income")).toHaveLength(4);
-    expect(flow.nodes.find((n) => n.id === "inc:other")).toMatchObject({ label: "Other deposits" });
+    expect(flow.nodes.find((n) => n.id === "fold:inc")).toMatchObject({ label: "Other deposits" });
     expect(flow.nodes.filter((n) => n.column === 2 && (n.kind === "category" || n.kind === "other"))).toHaveLength(5);
-    const other = flow.edges.find((e) => e.target === "cat:other")!;
+    const other = flow.edges.find((e) => e.target === "fold:cat")!;
     expect(other.txnIds).toHaveLength(8);
     expect(other.cents).toBe(rows.filter((t) => t.amount_cents < 0).sort((a, b) => a.amount_cents - b.amount_cents).slice(4).reduce((s, t) => s - t.amount_cents, 0));
   });
@@ -245,5 +245,126 @@ describe("layoutFlow", () => {
     const layout = layoutFlow(flow, { width: 800, height: 400 });
     expect(layout.nodes).toEqual([]);
     expect(layout.edges).toEqual([]);
+  });
+});
+
+describe("card rows filed under Transfers", () => {
+  const month = "2026-09";
+  const xferOut = `c${VISA}:xfer-out`;
+  const advance = () => txn({ date: "2026-09-10", amount_cents: -50_000, ...card, description: "CASH ADVANCE", category_id: 20, category_name: "Transfers" });
+  const bistro = () => txn({ date: "2026-09-12", amount_cents: -2_500, ...card, description: "BISTRO", category_id: 3, category_name: "Food & Dining" });
+
+  it("are drawn as Transfers out under the card, never as a spending category", () => {
+    const flow = buildMoneyFlow({ txns: [advance()], bills: [], detected: [], month });
+    expect(flow.totals.spentCents).toBe(0);
+    expect(flow.nodes.find((n) => n.id === xferOut)).toMatchObject({ kind: "transfer-out", column: 3, label: "Transfers out", cents: 50_000 });
+    expect(flow.nodes.some((n) => n.kind === "category" && n.label === "Transfers")).toBe(false);
+  });
+
+  it("leave a card purchase beside them counted as spending", () => {
+    const flow = buildMoneyFlow({ txns: [advance(), bistro()], bills: [], detected: [], month });
+    expect(flow.totals.spentCents).toBe(2_500);
+    expect(flow.nodes.find((n) => n.id === `c${VISA}:cat:food & dining`)?.cents).toBe(2_500);
+    expect(flow.nodes.find((n) => n.id === xferOut)?.cents).toBe(50_000);
+  });
+
+  it("show a balance transfer into checking as From the card on one side and Transfers out on the other", () => {
+    const rows = [
+      txn({ date: "2026-09-10", amount_cents: -50_000, ...card, description: "BALANCE TRANSFER", category_id: 20, category_name: "Transfers" }),
+      txn({ date: "2026-09-10", amount_cents: 50_000, account_id: CHECKING, description: "BALANCE TRANSFER IN", category_id: 20, category_name: "Transfers" }),
+    ];
+    const flow = buildMoneyFlow({ txns: rows, bills: [], detected: [], month });
+    expect(flow.totals.spentCents).toBe(0);
+    expect(flow.nodes.find((n) => n.id === `from:${VISA}`)).toMatchObject({ kind: "transfer-in", column: 0, label: "From Visa", cents: 50_000 });
+    expect(flow.edges.find((e) => e.source === `from:${VISA}`)?.target).toBe(`acct:${CHECKING}`);
+    expect(flow.nodes.find((n) => n.id === xferOut)).toMatchObject({ kind: "transfer-out", column: 3, label: "Transfers out", cents: 50_000 });
+    expect(flow.nodes.some((n) => n.kind === "category")).toBe(false);
+  });
+
+  it("place Transfers out in the last column, below that card's purchases", () => {
+    const flow = buildMoneyFlow({ txns: [advance(), bistro()], bills: [], detected: [], month });
+    const layout = layoutFlow(flow, { width: 1000, height: 500 });
+    const node = layout.nodes.find((n) => n.id === xferOut)!;
+    expect(node.x).toBe(Math.max(...layout.columns));
+    const purchase = layout.nodes.find((n) => n.id === `c${VISA}:cat:food & dining`)!;
+    expect(node.y).toBeGreaterThan(purchase.y);
+    const edge = layout.edges.find((e) => e.target === xferOut)!;
+    expect(edge.source).toBe(`card:${VISA}`);
+    expect(edge.path).toMatch(/^M/);
+  });
+});
+
+describe("fold buckets beside a name of your own called Other", () => {
+  const month = "2026-09";
+  const D = "2026-09-10";
+  const SPENDING_KINDS = ["bills", "recurring", "category", "other"];
+  const payday = () => txn({ date: "2026-09-01", amount_cents: 900_000, account_id: CHECKING, description: "ACME PAYROLL", category_id: 1, category_name: "Income" });
+  /** One purchase each in Groceries, Fun, Travel and a category of the user's own named Other. */
+  const purchases = (otherCents: number, acct: Partial<FlowTxn> & { account_id: number }) =>
+    ([["Groceries", 30_000], ["Fun", 20_000], ["Travel", 10_000], ["Other", otherCents]] as const).map(([name, cents], i) =>
+      txn({ date: D, amount_cents: -cents, ...acct, description: `Shop ${i}`, category_id: 100 + i, category_name: name }));
+  const expectNoDanglingEdges = (flow: MoneyFlow) => {
+    const ids = new Set(flow.nodes.map((n) => n.id));
+    expect(flow.edges.filter((e) => !ids.has(e.source) || !ids.has(e.target)).map((e) => e.id)).toEqual([]);
+  };
+  const drawnSpending = (flow: MoneyFlow) =>
+    layoutFlow(flow, { width: 900, height: 400 }).edges.filter((e) => SPENDING_KINDS.includes(e.kind)).reduce((s, e) => s + e.cents, 0);
+
+  it("checking: a kept Other of your own keeps its amount, and the folded categories get their own bar", () => {
+    const rows = [...purchases(60_000, { account_id: CHECKING }), payday()];
+    const flow = buildMoneyFlow({ txns: rows, bills: [], detected: [], month }, { maxCategories: 2 });
+    expect(flow.nodes.find((n) => n.categoryId === 103)).toMatchObject({ kind: "category", label: "Other", column: 2, cents: 60_000 });
+    const bucket = flow.nodes.find((n) => n.label === "Other spending");
+    expect(bucket).toMatchObject({ kind: "other", column: 2, cents: 30_000 });
+    expect(flow.edges.filter((e) => e.target === bucket?.id).flatMap((e) => e.txnIds)).toEqual([rows[1].id, rows[2].id]);
+    expectNoDanglingEdges(flow);
+  });
+
+  it("checking: a folded Other of your own lands in the bar, which is drawn with all the spending", () => {
+    const flow = buildMoneyFlow({ txns: [...purchases(5_000, { account_id: CHECKING }), payday()], bills: [], detected: [], month }, { maxCategories: 2 });
+    expect(flow.nodes.find((n) => n.label === "Other spending")).toMatchObject({ kind: "other", cents: 15_000 });
+    expectNoDanglingEdges(flow);
+    expect(flow.totals.spentCents).toBe(65_000);
+    expect(drawnSpending(flow)).toBe(flow.totals.spentCents);
+  });
+
+  it("card: a kept Other of your own keeps its amount, and the folded purchases get their own bar", () => {
+    const flow = buildMoneyFlow({ txns: purchases(60_000, card), bills: [], detected: [], month }, { maxCardCategories: 2 });
+    expect(flow.nodes.find((n) => n.categoryId === 103)).toMatchObject({ kind: "category", label: "Other", column: 3, cents: 60_000 });
+    expect(flow.nodes.find((n) => n.label === "Other purchases")).toMatchObject({ kind: "other", column: 3, cents: 30_000 });
+    expectNoDanglingEdges(flow);
+  });
+
+  it("card: a folded Other of your own lands in the bar, which is drawn with all the spending", () => {
+    const flow = buildMoneyFlow({ txns: purchases(5_000, card), bills: [], detected: [], month }, { maxCardCategories: 2 });
+    expect(flow.nodes.find((n) => n.label === "Other purchases")).toMatchObject({ kind: "other", column: 3, cents: 15_000 });
+    expectNoDanglingEdges(flow);
+    expect(flow.totals.spentCents).toBe(65_000);
+    expect(drawnSpending(flow)).toBe(flow.totals.spentCents);
+  });
+
+  const billRows = (otherCents: number) => {
+    const named = [["Rent", 150_000], ["Power", 9_000], ["Water", 4_000], ["Other", otherCents]] as const;
+    return {
+      bills: named.map(([description, cents]) => ({ description, amount_cents: -cents })),
+      txns: [...named.map(([description, cents]) => txn({ date: D, amount_cents: -cents, account_id: CHECKING, description })), payday()],
+    };
+  };
+
+  it("bills: a kept scheduled bill named Other keeps its amount, and the folded bills get their own bar", () => {
+    const { bills, txns } = billRows(100_000);
+    const flow = buildMoneyFlow({ txns, bills, detected: [], month }, { maxBills: 2 });
+    expect(flow.nodes.find((n) => n.label === "Other")).toMatchObject({ kind: "bills", column: 2, cents: 100_000 });
+    expect(flow.nodes.find((n) => n.label === "Other scheduled bills")).toMatchObject({ kind: "bills", column: 2, cents: 13_000 });
+    expectNoDanglingEdges(flow);
+  });
+
+  it("bills: a folded scheduled bill named Other lands in the bar, which is drawn with all the spending", () => {
+    const { bills, txns } = billRows(2_000);
+    const flow = buildMoneyFlow({ txns, bills, detected: [], month }, { maxBills: 2 });
+    expect(flow.nodes.find((n) => n.label === "Other scheduled bills")).toMatchObject({ kind: "bills", cents: 6_000 });
+    expectNoDanglingEdges(flow);
+    expect(flow.totals.spentCents).toBe(165_000);
+    expect(drawnSpending(flow)).toBe(flow.totals.spentCents);
   });
 });

@@ -3,7 +3,7 @@ import * as XLSX from "xlsx";
 import { workbookSheetRows, parseVanguardExport, sourceRoutingProblem, defaultSourceAccountName } from "./investmentParsing";
 import {
   detectInvestmentFormat, parseInvestmentWorkbook, parseEtradeStatement,
-  classifyEtradeActivity, inferSecurityType, buildHoldingHeaderMap,
+  classifyEtradeActivity, inferSecurityType, buildHoldingHeaderMap, buildInvestmentRow,
 } from "./investmentParsing";
 
 // Header rows copied verbatim from real exports - the detection rules key off these exact
@@ -133,6 +133,29 @@ describe("wells fargo sectioned parser", () => {
       symbol: "NVDA", shares: 10, marketValue: 1500, costBasis: 1000,
       estAnnualIncome: 5, tradeDate: "2025-01-15", securityType: "stock",
     });
+  });
+
+  it("keeps a holding whose name starts with Total, and still ends the section at the subtotal", () => {
+    const header = ["Description", "Symbol", "Cost Basis", "Market Value", "Shares"];
+    const parsed = parseInvestmentWorkbook([
+      ["Priced as of  Close on 07/15/2026"],
+      [],
+      ["Mutual Funds"],
+      header,
+      ["Synthetic Growth Fund", "ZZGRX", "$200.00", "$220.00", "6"],
+      ["Total Return Bond Fund", "ZZTRX", "$100.00", "$110.00", "5"],
+      ["Synthetic Value Fund", "ZZVLX", "$50.00", "$55.00", "2"],
+      ["Total Mutual Funds", "", "", "$385.00"],
+      [],
+      ["Stocks"],
+      header,
+      ["Synthetic Widget Co", "ZZWD", "$10.00", "$12.00", "1"],
+      ["Total Stocks", "", "", "$12.00"],
+    ])!;
+    expect(parsed.sections).toHaveLength(2);
+    expect(parsed.sections[0].rows.map((r) => r.symbol)).toEqual(["ZZGRX", "ZZTRX", "ZZVLX"]);
+    expect(parsed.sections[0].totalMarketValue).toBe(385);
+    expect(parsed.sections[1].rows.map((r) => r.symbol)).toEqual(["ZZWD"]);
   });
 });
 
@@ -342,6 +365,12 @@ describe("classifyEtradeActivity", () => {
     expect(classifyEtradeActivity("Interest", "CREDIT INTEREST", 1)).toBe("interest");
     expect(classifyEtradeActivity("Transfer into Account", "", 1)).toBe("transfer");
   });
+
+  it("keeps a security transfer a transfer whatever the security is called", () => {
+    expect(classifyEtradeActivity("Transfer into Account", "SYNTHETIC DIVIDEND GROWTH ETF", 1000)).toBe("transfer");
+    expect(classifyEtradeActivity("Transfer into Account", "SYNTHETIC TAX-FREE BOND FUND", 500)).toBe("transfer");
+    expect(classifyEtradeActivity("Transfer out of Account", "SYNTHETIC INTEREST INCOME FUND", -500)).toBe("transfer");
+  });
 });
 
 describe("inferSecurityType", () => {
@@ -369,6 +398,25 @@ describe("buildHoldingHeaderMap", () => {
       ["Total Stocks"],
     ])!;
     expect(parsed.sections[0].rows[0].estAnnualIncome).toBeNull();
+  });
+});
+
+describe("buildInvestmentRow", () => {
+  const colMap = { description: 0, symbol: 1, costBasis: 2, marketValue: 3 };
+
+  it("reads a money cell with no digit in it as unknown, not $0", () => {
+    const a = buildInvestmentRow(["SYNTH CO", "SYN", "Unavailable", "$1,500.00"], colMap, "stock")!;
+    expect(a.costBasis).toBeNull();
+    expect(a.marketValue).toBe(1500);
+    const b = buildInvestmentRow(["SYNTH CO", "SYN", "$900.00", "Not available"], colMap, "stock")!;
+    expect(b.marketValue).toBeNull();
+    expect(b.costBasis).toBe(900);
+  });
+
+  it("still reads dollar amounts and bracketed negatives", () => {
+    const r = buildInvestmentRow(["SYNTH CO", "SYN", "(25.10)", "$1,500.00"], colMap, "stock")!;
+    expect(r.costBasis).toBe(-25.1);
+    expect(r.marketValue).toBe(1500);
   });
 });
 
