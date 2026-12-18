@@ -136,4 +136,38 @@ describe("summarizeWatch", () => {
     expect(w.monthPaydays).toBe(3);
     expect(w.threePaycheckMonth).toBe(false);
   });
+
+  // An every-two-weeks payer whose payday in this month was paid a day off the rhythm: the
+  // rhythm projected back from the last payday lands a day beside the real one.
+  const watchFromDeposits = (dates: string[], on: string) =>
+    summarizeWatch({ detection: detectPayCycle({ plannedPaydays: [], deposits: dates.map((d) => deposit(d)), today: on })!, txns: [], bills: [], detected: [], today: on });
+
+  it("does not count a payday paid a day early twice", () => {
+    const w = watchFromDeposits(["2026-12-12", "2026-12-26", "2027-01-09", "2027-01-22"], "2027-01-25");
+    expect(w.monthPaydays).toBe(2);
+    expect(w.threePaycheckMonth).toBe(false);
+  });
+
+  it("does not count a payday moved before a holiday twice", () => {
+    const w = watchFromDeposits(["2026-11-27", "2026-12-11", "2026-12-24"], "2026-12-28");
+    expect(w.monthPaydays).toBe(2);
+    expect(w.threePaycheckMonth).toBe(false);
+  });
+
+  it("does not count a payday moved into the previous month as one in this month", () => {
+    const w = watchFromDeposits(["2026-12-04", "2026-12-18", "2026-12-31", "2027-01-15"], "2027-01-20");
+    expect(w.monthPaydays).toBe(2);
+    expect(w.threePaycheckMonth).toBe(false);
+  });
+
+  it("still finds a real third payday next to a shifted one", () => {
+    const w = watchFromDeposits(["2026-09-04", "2026-09-18", "2026-10-02", "2026-10-15"], "2026-10-20");
+    expect(w.monthPaydays).toBe(3);
+    expect(w.threePaycheckMonth).toBe(true);
+  });
+
+  it("still projects back before the first known payday", () => {
+    const detection = { paydays: ["2027-01-15", "2027-01-22", "2027-01-29"], lastPayday: "2027-01-29", nextPayday: "2027-02-05", cadenceDays: 7, source: "detected" as const };
+    expect(summarizeWatch({ detection, txns: [], bills: [], detected: [], today: "2027-01-30" }).monthPaydays).toBe(5);
+  });
 });
