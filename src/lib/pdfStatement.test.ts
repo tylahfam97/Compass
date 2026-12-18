@@ -214,4 +214,17 @@ describe("parseStatementItems: a trailing minus or CR on the balances", () => {
     expect(off.warnings).toEqual([expect.stringMatching(changedBy50)]);
     expect(off.amountsIncreaseBalance).toBeNull();
   });
+
+  // A bank that prints DR on an overdrawn balance prints CR on one above zero, not on a credit.
+  it("keeps the warning when a DR previous balance is followed by a CR new balance", () => {
+    const r = parseStatementItems([bank(["Beginning balance", "100.00 DR"], ["Ending balance", "50.00 CR"], "150.00")], today);
+    expect(r.warnings).toEqual([expect.stringMatching(changedBy50)]);
+    expect(r.amountsIncreaseBalance).toBeNull();
+  });
+
+  it("keeps the warning when a CR previous balance is followed by a DR new balance", () => {
+    const r = parseStatementItems([bank(["Beginning balance", "100.00 CR"], ["Ending balance", "50.00 DR"], "-150.00")], today);
+    expect(r.warnings).toEqual([expect.stringMatching(changedBy50)]);
+    expect(r.amountsIncreaseBalance).toBeNull();
+  });
 });

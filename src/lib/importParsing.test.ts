@@ -310,15 +310,27 @@ describe("findDuplicateCandidates", () => {
   const pairs = (rows: ReturnType<typeof row>[], manuals: ReturnType<typeof manual>[]) =>
     findDuplicateCandidates(rows, manuals).map((c) => [c.rowIndex, c.existingTxnId]);
 
-  it("pairs each row with the closest-dated manual entry, not the first in list order", () => {
+  it("pairs rows with manual entries in date order, not in list order", () => {
     expect(pairs([row(0, "2026-03-10"), row(1, "2026-03-12")], [manual(1, "2026-03-12"), manual(2, "2026-03-10")])).toEqual([[0, 2], [1, 1]]);
   });
 
-  it("pairs a lone row with the manual entry on its own date", () => {
+  it("pairs a lone row with the earliest matching manual entry, not the first in list order", () => {
     expect(pairs([row(0, "2026-03-10")], [manual(1, "2026-03-12"), manual(2, "2026-03-10")])).toEqual([[0, 2]]);
   });
 
-  it("keeps list order when two manual entries are equally close", () => {
+  it("takes the earlier of two entries either side of the row", () => {
     expect(pairs([row(0, "2026-03-10")], [manual(1, "2026-03-09"), manual(2, "2026-03-11")])).toEqual([[0, 1]]);
+  });
+
+  it("keeps both pairs when each purchase posted three days after it was entered", () => {
+    expect(pairs([row(0, "2026-03-10"), row(1, "2026-03-14")], [manual(1, "2026-03-07"), manual(2, "2026-03-11")])).toEqual([[0, 1], [1, 2]]);
+  });
+
+  it("pairs a newest-first statement in date order and leaves both lists as given", () => {
+    const rows = [row(0, "2026-03-12"), row(1, "2026-03-10")];
+    const manuals = [manual(1, "2026-03-10"), manual(2, "2026-03-12")];
+    const before = JSON.stringify([rows, manuals]);
+    expect(pairs(rows, manuals)).toEqual([[0, 2], [1, 1]]);
+    expect(JSON.stringify([rows, manuals])).toBe(before);
   });
 });

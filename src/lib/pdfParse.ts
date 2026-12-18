@@ -426,20 +426,21 @@ function parseStatementLines(pages: PdfTextItem[][][], today: Date): Omit<PdfPar
   });
 
   // Reconcile against the statement's own balances when it prints them. A minus printed after a
-  // balance ("50.00-") makes it negative; a CR after it is kept for the credit reading below.
+  // balance ("50.00-") makes it negative; a CR or DR after it is kept for the credit reading below.
   const balanceAfter = (labelRe: RegExp): string | null => {
     for (const line of lineTexts) {
       const m = line.match(labelRe);
       if (!m) continue;
-      const v = line.slice((m.index ?? 0) + m[0].length).match(/[-−]?\s*\$?\s*\(?\d{1,3}(?:,?\d{3})*\.\d{2}\)?(?:[-−](?=\s|$)|\s*CR\b)?/i);
+      const v = line.slice((m.index ?? 0) + m[0].length).match(/[-−]?\s*\$?\s*\(?\d{1,3}(?:,?\d{3})*\.\d{2}\)?(?:[-−](?=\s|$)|\s*(?:CR|DR)\b)?/i);
       if (v) return v[0].replace(/−/g, "-");
     }
     return null;
   };
   const previousText = balanceAfter(/(?:previous|prior|opening|beginning|starting)\s+balance/i);
   const latestText = balanceAfter(/(?:new|closing|ending)\s+balance/i);
-  const previous = previousText === null ? null : parseAmount(previousText);
-  const latest = latestText === null ? null : parseAmount(latestText);
+  // DR on a balance is ignored, as it always was here (parseAmount alone reads DR as below zero).
+  const previous = previousText === null ? null : parseAmount(previousText.replace(/\s*DR$/i, ""));
+  const latest = latestText === null ? null : parseAmount(latestText.replace(/\s*DR$/i, ""));
   let delta = previous !== null && latest !== null ? Math.round((latest - previous) * 100) : null;
   const signed = (r: Row) => r.money.Amount !== undefined ? parseFloat(r.money.Amount)
     : Math.abs(parseFloat(r.money.Credit || "0")) - Math.abs(parseFloat(r.money.Debit || "0"));
@@ -447,9 +448,11 @@ function parseStatementLines(pages: PdfTextItem[][][], today: Date): Omit<PdfPar
   const fmt = (c: number) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
   // A card prints CR on a credit balance, which is below zero, but some banks print CR on every
-  // positive balance. So CR is read as a credit only when the rows don't add up as printed and do
+  // positive balance, and a statement that marks a balance DR uses CR for one above zero. So CR is
+  // read as a credit only when no balance is marked DR and the rows don't add up as printed but do
   // that way. The warning below can't fire then, so it always shows the balances as printed.
-  if (delta !== null && rows.length > 0 && Math.abs(sumCents) !== Math.abs(delta)) {
+  const drMarked = /DR$/i.test(previousText ?? "") || /DR$/i.test(latestText ?? "");
+  if (delta !== null && rows.length > 0 && !drMarked && Math.abs(sumCents) !== Math.abs(delta)) {
     const credit = (text: string, v: number) => (/CR$/i.test(text) ? -Math.abs(v) : v);
     const creditDelta = Math.round((credit(latestText!, latest!) - credit(previousText!, previous!)) * 100);
     if (Math.abs(sumCents) === Math.abs(creditDelta)) delta = creditDelta;
