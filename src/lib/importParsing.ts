@@ -204,15 +204,22 @@ const DUPLICATE_DATE_WINDOW_DAYS = 3;
  *  manually-added transaction on the same account: exact amount match (no tolerance), date
  *  within a few days, and a similar-enough description. Each manual transaction can only match
  *  ONE imported row, so several same-amount rows on one statement can't all falsely claim the
- *  same manual entry. Returns an empty array (no UI shown) when nothing looks like a match. */
+ *  same manual entry. Rows and manual entries are both taken in date order, earliest first, so
+ *  the pairs don't depend on the order either list comes in (a statement may list newest first;
+ *  the manual list has no set order). Returns an empty array (no UI shown) when nothing looks
+ *  like a match, otherwise the candidates in the order of `importedRows`. */
 export function findDuplicateCandidates(
   importedRows: ImportedRowForMatch[],
   manualTxns: ManualTxnForMatch[]
 ): DuplicateCandidate[] {
+  // ISO YYYY-MM-DD dates sort as text; the sort is stable, so same-date items keep list order.
+  const byDate = (a: { date: string }, b: { date: string }) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  const manualInOrder = [...manualTxns].sort(byDate);
   const usedManualIds = new Set<number>();
-  const candidates: DuplicateCandidate[] = [];
-  for (const row of importedRows) {
-    const match = manualTxns.find((m) => {
+  const found = new Map<number, DuplicateCandidate>();
+  for (const i of importedRows.map((_, n) => n).sort((a, b) => byDate(importedRows[a], importedRows[b]))) {
+    const row = importedRows[i];
+    const match = manualInOrder.find((m) => {
       if (usedManualIds.has(m.id)) return false;
       if (m.amount_cents !== row.amountCents) return false;
       const days = Math.abs((new Date(m.date).getTime() - new Date(row.date).getTime()) / 86400000);
@@ -221,12 +228,12 @@ export function findDuplicateCandidates(
     });
     if (match) {
       usedManualIds.add(match.id);
-      candidates.push({
+      found.set(i, {
         rowIndex: row.rowIndex, existingTxnId: match.id, existingDate: match.date,
         existingDescription: match.description, existingAmountCents: match.amount_cents,
         importedDate: row.date, importedDescription: row.description, importedAmountCents: row.amountCents,
       });
     }
   }
-  return candidates;
+  return importedRows.flatMap((_, i) => found.get(i) ?? []);
 }

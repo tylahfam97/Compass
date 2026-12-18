@@ -160,3 +160,49 @@ describe("parseStatementItems: other layouts", () => {
     expect(parseStatementItems([[], []])).toMatchObject({ hasText: false, rows: [] });
   });
 });
+
+describe("parseStatementItems: a trailing minus on the balances", () => {
+  const card = (newBalance: string, desc: string, sign: string, amount: string): Item[] => [
+    t(34, 700, "Billing Period: 12/06/25-01/05/26"),
+    t(317, 660, "Previous balance"), t(553, 660, "$100.00"),
+    t(317, 618, "New balance"), t(553, 618, newBalance),
+    t(37, 550, "Date"), t(163, 550, "Description"), t(548, 550, "Amount"),
+    t(37, 530, "12/30"), t(163, 530, desc), t(549, 530, sign), t(553, 530, amount),
+  ];
+  const bank = ([openLabel, open]: string[], [closeLabel, close]: string[], amount: string): Item[] => [
+    t(40, 760, "Statement period 07/01/2026 - 07/31/2026"),
+    t(40, 740, openLabel), t(520, 740, open),
+    t(40, 700, "Date"), t(110, 700, "Description"), t(500, 700, "Amount"),
+    t(40, 680, "07/09"), t(110, 680, "SAMPLE DEPOSIT"), t(500, 680, amount),
+    t(40, 600, closeLabel), t(520, 600, close),
+  ];
+
+  it("reads a minus after both balances as below zero", () => {
+    const r = parseStatementItems([bank(["Beginning balance", "100.00-"], ["Ending balance", "50.00-"], "50.00")], today);
+    expect(r.rows).toEqual([["2026-07-09", "SAMPLE DEPOSIT", "50.00"]]);
+    expect(r.warnings).toEqual([]);
+    expect(r.amountsIncreaseBalance).toBe(true);
+  });
+
+  it("reads a minus after one balance as below zero", () => {
+    const r = parseStatementItems([bank(["Beginning balance", "100.00-"], ["Ending balance", "50.00"], "150.00")], today);
+    expect(r.rows).toEqual([["2026-07-09", "SAMPLE DEPOSIT", "150.00"]]);
+    expect(r.warnings).toEqual([]);
+    expect(r.amountsIncreaseBalance).toBe(true);
+  });
+
+  it("does not read a spaced minus or a minus before a digit as a trailing minus", () => {
+    const r = parseStatementItems([bank(["Beginning balance", "100.00 - 07/01/2026"], ["Ending balance", "150.00-07/31/2026"], "50.00")], today);
+    expect(r.rows).toEqual([["2026-07-09", "SAMPLE DEPOSIT", "50.00"]]);
+    expect(r.warnings).toEqual([]);
+    expect(r.amountsIncreaseBalance).toBe(true);
+  });
+
+  // On a card, 50.00 CR is a credit, below zero, so these rows do add up. CR is not read, so the
+  // balance check still warns.
+  it("still reads a balance marked CR as printed", () => {
+    const r = parseStatementItems([card("50.00 CR", "ONLINE PAYMENT THANK YOU", "-", "$150.00")], today);
+    expect(r.warnings).toEqual([expect.stringMatching(/balance changed by \$50\.00 \(from \$100\.00 to \$50\.00\)/)]);
+    expect(r.amountsIncreaseBalance).toBeNull();
+  });
+});

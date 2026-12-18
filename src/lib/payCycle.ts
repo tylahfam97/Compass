@@ -206,14 +206,18 @@ export function summarizeWatch(input: WatchInput): WatchSummary {
   const usualByNowCents = typical[dayIndex] ?? 0;
   const leftPerDayCents = daysLeft > 0 ? Math.round(Math.max(0, typicalTotalCents - spentSoFarCents) / daysLeft) : 0;
 
-  // Paydays in this calendar month: known dates plus the rhythm projected either way.
+  // Paydays in this calendar month: known dates plus the rhythm projected either way, but only
+  // outside the span the known dates cover. Inside it the known list is complete, and a payday
+  // paid a day early or late (a holiday) would otherwise count again where the rhythm put it.
   const monthKey = today.slice(0, 7);
+  const firstKnown = detection.paydays[0];
+  const lastKnown = detection.paydays[detection.paydays.length - 1];
   const inMonth = new Set(detection.paydays.filter((d) => d.slice(0, 7) === monthKey));
   if (detection.nextPayday.slice(0, 7) === monthKey) inMonth.add(detection.nextPayday);
   let probe = addDaysIso(detection.nextPayday, detection.cadenceDays);
-  while (probe.slice(0, 7) === monthKey) { inMonth.add(probe); probe = addDaysIso(probe, detection.cadenceDays); }
+  while (probe.slice(0, 7) === monthKey) { if (probe > lastKnown) inMonth.add(probe); probe = addDaysIso(probe, detection.cadenceDays); }
   probe = addDaysIso(detection.lastPayday, -detection.cadenceDays);
-  while (probe.slice(0, 7) === monthKey) { inMonth.add(probe); probe = addDaysIso(probe, -detection.cadenceDays); }
+  while (probe.slice(0, 7) === monthKey) { if (probe < firstKnown) inMonth.add(probe); probe = addDaysIso(probe, -detection.cadenceDays); }
   const monthPaydays = inMonth.size;
   // A third payday is a bonus month only on an every-two-weeks rhythm. Twice-monthly pay (1st and
   // 15th) crosses month ends with 16-18 day gaps, and weekly pay always has four or five paydays.

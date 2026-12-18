@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   parseDate, parseAmount, parseSplitAmount, hashRow, dedupeRowHash, detectSplitAmountColumns, countAmountsOnlyIn,
-  countOmittedSplitRows,
+  countOmittedSplitRows, findDuplicateCandidates,
 } from "./importParsing";
 
 describe("parseDate", () => {
@@ -301,5 +301,36 @@ describe("countOmittedSplitRows", () => {
     const signed = [["2026-10-02", "Synthetic Grocer", "-120.00"], ["2026-10-10", "PAYMENT THANK YOU", "150.00"]];
     expect(countOmittedSplitRows(["Date", "Description", "Amount"], signed, single)).toEqual({ partnerCol: -1, count: 0 });
     expect(countOmittedSplitRows(["Date", "Description", "Debit", "Credit"], [card[0]], single).count).toBe(0);
+  });
+});
+
+describe("findDuplicateCandidates", () => {
+  const manual = (id: number, date: string) => ({ id, date, description: "Hardware store", amount_cents: -2500 });
+  const row = (rowIndex: number, date: string) => ({ rowIndex, date, description: "HARDWARE STORE #12", amountCents: -2500 });
+  const pairs = (rows: ReturnType<typeof row>[], manuals: ReturnType<typeof manual>[]) =>
+    findDuplicateCandidates(rows, manuals).map((c) => [c.rowIndex, c.existingTxnId]);
+
+  it("pairs rows with manual entries in date order, not in list order", () => {
+    expect(pairs([row(0, "2026-03-10"), row(1, "2026-03-12")], [manual(1, "2026-03-12"), manual(2, "2026-03-10")])).toEqual([[0, 2], [1, 1]]);
+  });
+
+  it("pairs a lone row with the earliest matching manual entry, not the first in list order", () => {
+    expect(pairs([row(0, "2026-03-10")], [manual(1, "2026-03-12"), manual(2, "2026-03-10")])).toEqual([[0, 2]]);
+  });
+
+  it("takes the earlier of two entries either side of the row", () => {
+    expect(pairs([row(0, "2026-03-10")], [manual(1, "2026-03-09"), manual(2, "2026-03-11")])).toEqual([[0, 1]]);
+  });
+
+  it("keeps both pairs when each purchase posted three days after it was entered", () => {
+    expect(pairs([row(0, "2026-03-10"), row(1, "2026-03-14")], [manual(1, "2026-03-07"), manual(2, "2026-03-11")])).toEqual([[0, 1], [1, 2]]);
+  });
+
+  it("pairs a newest-first statement in date order and leaves both lists as given", () => {
+    const rows = [row(0, "2026-03-12"), row(1, "2026-03-10")];
+    const manuals = [manual(1, "2026-03-10"), manual(2, "2026-03-12")];
+    const before = JSON.stringify([rows, manuals]);
+    expect(pairs(rows, manuals)).toEqual([[0, 2], [1, 1]]);
+    expect(JSON.stringify([rows, manuals])).toBe(before);
   });
 });

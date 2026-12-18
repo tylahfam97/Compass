@@ -425,12 +425,13 @@ function parseStatementLines(pages: PdfTextItem[][][], today: Date): Omit<PdfPar
     return out;
   });
 
-  // Reconcile against the statement's own balances when it prints them.
+  // Reconcile against the statement's own balances when it prints them. A minus printed right after
+  // a balance ("50.00-") is read like one printed before it.
   const balanceAfter = (labelRe: RegExp): number | null => {
     for (const line of lineTexts) {
       const m = line.match(labelRe);
       if (!m) continue;
-      const v = line.slice((m.index ?? 0) + m[0].length).match(/[-−]?\s*\$?\s*\(?\d{1,3}(?:,?\d{3})*\.\d{2}\)?/);
+      const v = line.slice((m.index ?? 0) + m[0].length).match(/[-−]?\s*\$?\s*\(?\d{1,3}(?:,?\d{3})*\.\d{2}\)?(?:[-−](?=\s|$))?/);
       if (v) return parseAmount(v[0].replace(/−/g, "-"));
     }
     return null;
