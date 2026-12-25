@@ -134,8 +134,8 @@ describe("detectedChargeToRule", () => {
     expect(detectedChargeToRule({ description: "B", amount_cents: -1, last_seen: "2026-07-01" }, 3).id).toBeLessThan(0);
   });
 
-  const project = (last_seen: string, from: Date, to: Date) =>
-    expandOccurrences([detectedChargeToRule({ description: "NETFLIX", amount_cents: -1599, last_seen }, 0)], from, to).map((e) => e.date);
+  const project = (last_seen: string, from: Date, to: Date, billing_day?: number) =>
+    expandOccurrences([detectedChargeToRule({ description: "NETFLIX", amount_cents: -1599, last_seen, billing_day }, 0)], from, to).map((e) => e.date);
 
   it("does not project a charge again on the day it posted", () => {
     expect(project("2026-07-14", new Date(2026, 6, 14), new Date(2026, 7, 20))).toEqual(["2026-08-14"]);
@@ -143,6 +143,18 @@ describe("detectedChargeToRule", () => {
 
   it("still lands a charge last seen on the 31st on the last day of a short month", () => {
     expect(project("2026-01-31", new Date(2026, 0, 31), new Date(2026, 2, 31))).toEqual(["2026-02-28", "2026-03-31"]);
+  });
+
+  it("puts a bill dated the 31st back on the 31st after it posted on February 28", () => {
+    expect(project("2027-02-28", new Date(2027, 2, 1), new Date(2027, 3, 30), 31)).toEqual(["2027-03-31", "2027-04-30"]);
+  });
+
+  it("still shows that bill in the last days of March", () => {
+    expect(project("2027-02-28", new Date(2027, 2, 29), new Date(2027, 2, 31), 31)).toEqual(["2027-03-31"]);
+  });
+
+  it("falls back to the day last seen when no billing day is given", () => {
+    expect(project("2027-02-28", new Date(2027, 2, 1), new Date(2027, 3, 30))).toEqual(["2027-03-28", "2027-04-28"]);
   });
 
   it("rolls a charge last seen in December into January of the next year", () => {

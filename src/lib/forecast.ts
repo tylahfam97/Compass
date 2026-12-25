@@ -166,9 +166,11 @@ export function expandOccurrences(rules: ForecastRule[], from: Date, to: Date): 
  * Turns a charge inferred from transaction history into a schedule we can project forward.
  *
  * `detectRecurringCharges` only reports charges with consecutive-month streaks, so monthly is
- * the right cadence, and the day is taken from when it was last seen. Charges that actually
- * follow an "nth weekday" pattern (a "3rd Thursday" bill) will land within a few days rather
- * than exactly - which is why detected charges are shown as lower-confidence in the UI.
+ * the right cadence. The day is the bill's own day (`billing_day`), so a posting on a short
+ * month's last day no longer moves a bill dated the 31st to the 28th; without it, the day it was
+ * last seen is used. Charges that actually follow an "nth weekday" pattern (a "3rd Thursday"
+ * bill) will land within a few days rather than exactly - which is why detected charges are
+ * shown as lower-confidence in the UI.
  *
  * The schedule starts the day after `last_seen`: that posting is already in the starting
  * balance, so starting on it would project the charge a second time on the day it posts.
@@ -178,6 +180,7 @@ export function detectedChargeToRule(
     description: string;
     amount_cents: number;
     last_seen: string;
+    billing_day?: number;
     category_name?: string | null;
     category_color?: string | null;
   },
@@ -190,7 +193,7 @@ export function detectedChargeToRule(
     amount_cents: -Math.abs(charge.amount_cents),
     source: "detected",
     cadence: "monthly",
-    day_of_month: toLocalDate(charge.last_seen).getDate(),
+    day_of_month: charge.billing_day ?? toLocalDate(charge.last_seen).getDate(),
     day_of_week: null,
     start_date: toISODate(addDays(toLocalDate(charge.last_seen), 1)),
     category_name: charge.category_name ?? null,

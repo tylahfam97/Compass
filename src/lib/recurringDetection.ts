@@ -1,3 +1,4 @@
+import { toISODate } from "./forecast";
 import { merchantKey } from "./merchants";
 
 /**
@@ -98,8 +99,30 @@ export function findRecurringStreak(rows: RecurringRow[]): RecurringStreak | nul
   return txns.length >= 2 ? { txns, mode } : null;
 }
 
-export function patternLabelFor(anchor: RecurringRow, mode: "day" | "weekday"): string {
-  if (mode === "day") return `${ordinal(dayOfMonthOf(anchor.date))} of the month`;
+/** The day of month a charge is billed on. A bill dated the 29th to 31st posts on the last day of
+ *  a shorter month, so when the newest posting sits on its month's last day, the latest day seen
+ *  in the streak is the bill's own day. */
+export function billingDayOf(streak: RecurringStreak): number {
+  const anchor = streak.txns[streak.txns.length - 1];
+  const anchorDay = dayOfMonthOf(anchor.date);
+  const [y, m] = monthKeyOf(anchor.date).split("-").map(Number);
+  if (streak.mode !== "day" || anchorDay !== new Date(y, m, 0).getDate()) return anchorDay;
+  // ponytail: one late posting in a longer month of the streak can raise the day by up to
+  // RECURRING_DAY_TOLERANCE, only while the newest posting is on a month's last day. Take the
+  // most common day instead if a real case shows up.
+  return Math.max(...streak.txns.map((t) => dayOfMonthOf(t.date)));
+}
+
+/** Local YYYY-MM-DD `months` months before `today`, on the same day or on that month's last day
+ *  when it is shorter (April 30 minus 2 months is February 28, not "February 30" = March 2). */
+export function monthsBeforeIso(today: Date, months: number): string {
+  const d = new Date(today.getFullYear(), today.getMonth() - months + 1, 0); // that month's last day
+  d.setDate(Math.min(today.getDate(), d.getDate()));
+  return toISODate(d);
+}
+
+export function patternLabelFor(anchor: RecurringRow, mode: "day" | "weekday", day = dayOfMonthOf(anchor.date)): string {
+  if (mode === "day") return `${ordinal(day)} of the month`;
   const { weekday, nth } = nthWeekdayOf(anchor.date);
   return `${ordinal(nth)} ${WEEKDAY_NAMES[weekday]} of the month`;
 }

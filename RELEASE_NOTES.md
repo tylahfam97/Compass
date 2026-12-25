@@ -2,6 +2,30 @@
 # Check us out at https://privatecompass.app
 # Hello! Another release just dropped 🧭 
 
+## Compass 1.3.30 — Month's End 🧭
+
+Everything since 1.3.29. A detected recurring charge dated the 29th, 30th or 31st keeps its own day after it posts on the last day of a shorter month, so rent on the 31st that posted on February 28 is projected on March 31 and April 30 instead of the 28th of each month. The two-month cutoff that treats a detected charge as cancelled no longer lands on the wrong day at the end of some months (#154).
+
+### Detected charges dated the 29th to 31st (#154)
+- The day of a detected charge was taken from its newest posting. A bill dated the 31st posts on February 28, so after that posting Compass took it as a bill on the 28th: rent on the 31st was projected on March 28 and April 28 instead of March 31 and April 30. From March 29 the March rent was no longer in the rest of March at all, until its next posting was imported. A bill dated the 31st was also one day early after any 30-day month, and a bill dated the 29th or 30th could be one or two days early after February.
+- This affected the Plan forecast and the planned figures built from detected charges, and the subscriptions lists on Insights and Reports showed "28th of the month".
+- When the newest posting is on the last day of its month, the latest day of the month seen in the charge's run of months is now taken as its day. The rent above is projected on March 31 and April 30, stays in the rest of March until the 31st, and the lists show "31st of the month".
+- Confirming a detected bill as a scheduled bill in Plan saves the day it is projected on. For the rent above that was the 28th; it is now the 31st.
+- Only detected charges change. Bills you scheduled yourself in Plan were already placed on the day set for them.
+
+### When a detected charge counts as cancelled (#154)
+- A detected charge not seen for two months is treated as cancelled and leaves the subscriptions lists and the forecast. The cutoff was today's date with two taken from the month, and when that month was too short for the day, it ran into the month after it. For example, on April 30, 2027 the cutoff would have been March 2 ("February 30"), so a charge last seen on March 1 would have disappeared for that one day and been back on May 1. On January 31 and August 31 the cutoff was one day late, so a charge last seen on November 30 or June 30 was dropped one day early. The cutoff is now the same day two months earlier, or the last day of that month when it is shorter: February 28 on April 30, or February 29 in a leap year.
+- Detected charges are read from the last 12 months, starting on the 1st of a month. On February 29 that start came out as March 1 of the year before instead of February 1. It is now February 1.
+
+### Tests and limits
+- On the 1.3.29 sources, 10 of the 12 new tests fail and the 2 that check what already worked pass; with the fixes all 12 pass. One of them checks every bill day from the 1st to the 31st with the newest posting in each month of 2027 and 2028. The unit tests pass (655 in 45 files) and the web front end builds. The two changed test files also pass with the clock set to New York and to Auckland.
+- The February 29 start of the 12 months was checked in a separate run and has no unit test of its own.
+- If the newest posting is on the last day of its month and an earlier posting in the same run of months came late in a longer month, the projected day can be up to 3 days late until the next posting is imported.
+- A charge billed on an "Nth weekday" pattern, such as the 3rd Thursday, is still projected from its newest posting's day.
+- A bill confirmed from a detected charge while it was projected on the earlier day keeps that day. This release does not change saved bills; the day can be edited in Plan.
+- All test charges and dates are made up, and no real statement was involved.
+- Windows WebView2 and macOS WKWebView were not exercised.
+
 ## Compass 1.3.29 — True Count 🧭
 
 Everything since 1.3.28. The pay cycle card on the Dashboard no longer calls a month with two paydays a three-paycheck month after a payday was paid a day or more off its usual date. The "Possible duplicates found" step of an import now takes statement rows and manual entries in date order, so a statement listed newest first no longer gets crossed pairs, and the balance check on PDF statements reads a minus printed after a balance (#153).
