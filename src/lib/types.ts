@@ -478,6 +478,8 @@ export interface RecurringCharge {
   month_count: number;
   first_seen: string;
   last_seen: string;
+  /** Day of month the charge is billed on; later than `last_seen`'s day after a shorter month. */
+  billing_day?: number;
   category_name: string | null;
   category_color: string | null;
   /** Human-readable cadence, e.g. "21st of the month" or "3rd Thursday of the month". */

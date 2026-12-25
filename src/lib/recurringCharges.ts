@@ -1,7 +1,7 @@
 import { getDb } from "./db";
 import type { RecurringCharge } from "./types";
 import { getHiddenChargeKeys, chargeKey } from "./hiddenCharges";
-import { findRecurringStreak, patternLabelFor, amountHistoryOf, type RecurringRow } from "./recurringDetection";
+import { findRecurringStreak, billingDayOf, monthsBeforeIso, patternLabelFor, amountHistoryOf, type RecurringRow } from "./recurringDetection";
 
 /** A charge that hasn't been seen for this long is treated as cancelled rather than recurring.
  *  Without this, a subscription that ran for a few months and stopped keeps its old streak
@@ -19,12 +19,9 @@ export async function detectRecurringCharges(profileIds: number[], monthsBack = 
   const db = await getDb();
   const ph = profileIds.map(() => "?").join(",");
   const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const start = (() => { const d = new Date(); d.setMonth(d.getMonth() - monthsBack); d.setDate(1); return localIso(d); })();
-  const staleBefore = (() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() - RECURRING_STALE_AFTER_MONTHS);
-    return localIso(d);
-  })();
+  const now = new Date();
+  const start = localIso(new Date(now.getFullYear(), now.getMonth() - monthsBack, 1));
+  const staleBefore = monthsBeforeIso(now, RECURRING_STALE_AFTER_MONTHS);
   const hidden = getHiddenChargeKeys(profileIds);
 
   const rows = await db.select<RecurringRow[]>(
@@ -53,6 +50,7 @@ export async function detectRecurringCharges(profileIds: number[], monthsBack = 
     if (anchor.date < staleBefore) continue;
     if (hidden.has(chargeKey(anchor.description))) continue;
     const first = streak.txns[0];
+    const billingDay = billingDayOf(streak);
     const amountHistory = amountHistoryOf(streak);
     const previous = amountHistory.length >= 2 ? amountHistory[amountHistory.length - 2] : null;
     results.push({
@@ -61,9 +59,10 @@ export async function detectRecurringCharges(profileIds: number[], monthsBack = 
       month_count: streak.txns.length,
       first_seen: first.date,
       last_seen: anchor.date,
+      billing_day: billingDay,
       category_name: anchor.category_name,
       category_color: anchor.category_color,
-      patternLabel: patternLabelFor(anchor, streak.mode),
+      patternLabel: patternLabelFor(anchor, streak.mode, billingDay),
       amountHistory,
       previousAmountCents: previous !== null && previous !== Math.abs(anchor.amount_cents) ? previous : null,
     });
